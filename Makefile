@@ -58,6 +58,9 @@ help:
 	@echo "  make eval-uniad-openloop Open-loop 評価(UniAD)"
 	@echo "  make eval-closedloop  Closed-loop 評価"
 	@echo ""
+	@echo "【Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt)】"
+	@echo "  make b2d-help         b2d-* ターゲット一覧 (Makefile.b2dzoo)"
+	@echo ""
 	@echo "【SparseDriveV2 / NAVSIM】"
 	@echo "  make sv2-help         SparseDriveV2 用ターゲット一覧 (Makefile.sparsedrivev2)"
 	@echo ""
@@ -550,3 +553,6 @@ down-closedloop:
 -include Makefile.sparsedrivev2
 include Makefile.acados
 include Makefile.acados.lqr-additions.mk
+
+# ---- Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt) ---------------
+-include Makefile.b2dzoo

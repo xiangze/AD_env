@@ -1,0 +1,12 @@
+# Bench2DriveZoo / Hydra-NeXt 共通の固定 (pip -c で全 install に適用)
+#   torch 系は Dockerfile で cu118 index から先に入れる。ここでは上書き防止のための固定。
+torch==2.0.1
+torchvision==0.15.2
+torchaudio==2.0.2
+# Bench2DriveZoo requirements.txt: numba==0.48.0 のため numpy==1.20.0 固定
+numpy==1.20.0
+numba==0.48.0
+# Pillow >= 10.1 uses numpy.typing.NDArray (numpy >= 1.21) at import time -> ImportError with numpy 1.20
+Pillow<10.1
+# diffusers 0.36 references torch.xpu (torch >= 2.4) at import time; Hydra-NeXt only needs DDPMScheduler
+diffusers<0.36

@@ -1,0 +1,233 @@
+"""
+trajectory_tracker.py — drop-in replacement for Bench2DriveZoo's PIDController
+==============================================================================
+
+The UniAD / VAD / Hydra-NeXt team_code agents all turn the planner output into CARLA
+controls through the same call:
+
+    steer, throttle, brake, metadata = self.pidcontroller.control_pid(waypoints, speed, target)
+
+    waypoints : (M, 2) future ego positions at 0.5 s steps, ego frame [x: right, y: forward] [m]
+    speed     : current speed [m/s]
+    target    : (2,) next route target point (same frame)
+
+`TrajectoryTracker` implements the same method, so swapping `agent.pidcontroller` is the only
+change needed in an agent. The lateral control comes from one of these trackers:
+
+    pid     : the original Bench2DriveZoo PIDController (baseline; identical behaviour)
+    lqr     : time-varying LQR on the kinematic bicycle (AD_env lqr_tracker.py, numpy/scipy only)
+    simple  : pure pursuit + P (e2e_mpc_bridge SimpleMpcController, no acados needed)
+    acados  : constrained NMPC (e2e_mpc_bridge AcadosMpcController; image built with WITH_ACADOS=1)
+
+Longitudinal control (B2D_LONGITUDINAL):
+    pid     : keep the original PID throttle/brake (default; it holds the calibrated stop logic)
+    model   : turn the tracker acceleration a into a target speed, then into throttle/brake (experimental)
+
+Vehicle model defaults are the calibrated values for the B2D ego vehicle (vehicle.lincoln.mkz_2020)
+that Hydra-NeXt's forecast_ego_vehicle uses (carla_garage model):
+    wheel_angle = 0.36848336 * steer,  effective wheelbase = 1.4178275 + (-0.090769015) = 1.327 m
+Below B2D_MIN_TRACK_SPEED (default 1.0 m/s), or when the plan is shorter than 1 m, lateral control
+falls back to PID (at v≈0 the bicycle model has no lateral controllability and the LQR/DARE is
+ill-posed). Any solver exception also falls back to PID, and the reason is recorded in metadata.
+
+Settings come from environment variables (see make_tracker_from_env), so the same agent file
+evaluates every controller.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+from typing import Tuple
+
+import numpy as np
+
+# Original PID: in the leaderboard, team_code/ is on sys.path (Bench2DriveZoo / Hydra-NeXt both ship it)
+from pid_controller import PID, PIDController
+
+_AD_CONTROL_ROOT = os.environ.get("AD_CONTROL_ROOT", "/workspace/ad_control")
+for _p in (_AD_CONTROL_ROOT, os.path.join(_AD_CONTROL_ROOT, "e2e_mpc_bridge", "mpc")):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.append(_p)
+
+CONTROLLERS = ("pid", "lqr", "simple", "acados")
+LONGITUDINAL = ("pid", "model")
+
+# One acados solver per process (code generation and compilation take tens of seconds;
+# the leaderboard calls setup() for every route).
+_SOLVER_CACHE: dict = {}
+
+
+def b2d_to_mpc(points_xy: np.ndarray) -> np.ndarray:
+    """B2D ego frame [x right, y forward] -> MPC frame [X forward, Y left]."""
+    p = np.asarray(points_xy, dtype=np.float64).reshape(-1, 2)
+    return np.stack([p[:, 1], -p[:, 0]], axis=1)
+
+
+def plan_to_reference(waypoints_xy: np.ndarray, n: int, wp_dt: float, v_now: float) -> Tuple[np.ndarray, float]:
+    """Plan waypoints (B2D frame) -> reference (n+1, 4) [X, Y, psi, v] on a uniform time grid.
+
+    Adds the current position (0, 0) at t=0, so M waypoints cover Tf = M * wp_dt.
+    """
+    wp = b2d_to_mpc(waypoints_xy)
+    pts = np.vstack([np.zeros((1, 2)), wp])
+    tf = wp_dt * (len(pts) - 1)
+    t_plan = np.linspace(0.0, tf, len(pts))
+    t_ref = np.linspace(0.0, tf, n + 1)
+    x = np.interp(t_ref, t_plan, pts[:, 0])
+    y = np.interp(t_ref, t_plan, pts[:, 1])
+    dx = np.gradient(x, t_ref)
+    dy = np.gradient(y, t_ref)
+    psi = np.unwrap(np.arctan2(dy, dx))
+    v = np.hypot(dx, dy)
+    v[0] = v_now
+    return np.stack([x, y, psi, v], axis=1), tf
+
+
+class TrajectoryTracker:
+    """PIDController-compatible tracker (control_pid has the same signature and return values)."""
+
+    def __init__(self, controller: str = "pid", longitudinal: str = "pid",
+                 wp_dt: float = 0.5, horizon_n: int = 20,
+                 wheelbase: float = 1.327, steer_gain: float = 0.36848336,
+                 accel_bounds: Tuple[float, float] = (-6.0, 3.0),
+                 min_track_speed: float = 1.0, min_plan_length: float = 1.0,
+                 steer_rate_max: float = 1.0, model_lookahead_s: float = 0.5,
+                 brake_accel: float = -1.0, max_throttle: float = 0.75,
+                 control_dt: float = 0.05):
+        if controller not in CONTROLLERS:
+            raise ValueError(f"B2D_CONTROLLER must be one of {CONTROLLERS}: {controller}")
+        if longitudinal not in LONGITUDINAL:
+            raise ValueError(f"B2D_LONGITUDINAL must be one of {LONGITUDINAL}: {longitudinal}")
+        self.controller = controller
+        self.longitudinal = longitudinal
+        self.wp_dt = wp_dt
+        self.N = horizon_n
+        self.L = wheelbase
+        self.steer_gain = steer_gain
+        self.a_lo, self.a_hi = accel_bounds
+        self.min_track_speed = min_track_speed
+        self.min_plan_length = min_plan_length
+        self.steer_rate_max = steer_rate_max          # [1/s] in normalized CARLA steer units
+        self.model_lookahead_s = model_lookahead_s
+        self.brake_accel = brake_accel
+        self.max_throttle = max_throttle
+        self.control_dt = control_dt                  # leaderboard runs at 20 Hz
+
+        self.pid = PIDController()                    # baseline + fallback + default longitudinal
+        self._speed_pid = PID(K_P=5.0, K_I=0.5, K_D=1.0, n=40)   # for longitudinal=model only
+        self._prev_steer = 0.0
+        self._backend = self._make_backend()
+
+    # ------------------------------------------------------------------ backends
+    def _make_backend(self):
+        if self.controller == "pid":
+            return None
+        if self.controller == "lqr":
+            from lqr_tracker import LQRTracker
+            # dt is reset per call from the plan length (see _solve)
+            return LQRTracker(L=self.L, Tf=self.wp_dt * 6, N=self.N,
+                              a_bounds=(self.a_lo, self.a_hi),
+                              delta_bounds=(-self.steer_gain, self.steer_gain))
+        if self.controller == "simple":
+            from acados_mpc import SimpleMpcController
+            return SimpleMpcController(wheelbase=self.L, dt=0.1, steer_max=self.steer_gain,
+                                       plan_timeout_s=1e9)
+        # acados
+        key = ("acados", self.L, self.N, self.steer_gain, self.a_lo, self.a_hi)
+        if key not in _SOLVER_CACHE:
+            from acados_mpc import AcadosMpcController
+            _SOLVER_CACHE[key] = AcadosMpcController(
+                wheelbase=self.L, horizon_n=self.N, dt=0.1, steer_max=self.steer_gain,
+                accel_bounds=(self.a_lo, self.a_hi), steer_rate_max=10.0, plan_timeout_s=1e9)
+        return _SOLVER_CACHE[key]
+
+    def _solve(self, ref: np.ndarray, tf: float, v: float) -> Tuple[float, float, dict]:
+        """Returns (accel [m/s^2], front-wheel angle delta [rad, +left], info)."""
+        if self.controller == "lqr":
+            self._backend.dt = tf / self.N            # match the reference grid (M waypoints -> tf)
+            x0 = np.array([0.0, 0.0, 0.0, v])
+            u0, status = self._backend.solve_first(x0, ref)
+            return float(u0[0]), float(u0[1]), {"status": int(status)}
+
+        from contract import PlanningTarget, VehicleState
+        t = np.linspace(0.0, tf, len(ref))
+        traj = np.column_stack([t, ref[:, 0], ref[:, 1], ref[:, 2], ref[:, 3], np.zeros(len(ref))])
+        stamp = time.monotonic_ns()
+        self._backend.update_plan(PlanningTarget(stamp_ns=stamp, plan_id=0, dt_s=float(t[1] - t[0]),
+                                                 trajectory=traj))
+        state = VehicleState(stamp_ns=stamp, x=0.0, y=0.0, theta=0.0, v=v,
+                             steer_angle=-self._prev_steer * self.steer_gain)
+        cmd, st = self._backend.step(state)
+        if not st.solve_ok:
+            raise RuntimeError(f"{self.controller} fallback={st.fallback.value}")
+        return float(cmd.accel), float(cmd.steer_angle), {"status": 0, "solve_ms": float(st.solve_time_ms)}
+
+    # ------------------------------------------------------------------ main API
+    def control_pid(self, waypoints, speed, target):
+        steer_pid, thr_pid, brk_pid, meta = self.pid.control_pid(waypoints, speed, target)
+        meta["controller"] = self.controller
+        meta["longitudinal"] = self.longitudinal
+        if self.controller == "pid":
+            return steer_pid, thr_pid, brk_pid, meta
+
+        v = float(np.asarray(speed, dtype=np.float64))
+        wp = np.asarray(waypoints, dtype=np.float64).reshape(-1, 2)
+        plan_len = float(np.linalg.norm(wp[-1]))
+        meta["steer_pid"] = float(steer_pid)
+
+        if v < self.min_track_speed or plan_len < self.min_plan_length:
+            meta["tracker_mode"] = "pid_lowspeed"
+            self._prev_steer = float(steer_pid)
+            return steer_pid, thr_pid, brk_pid, meta
+
+        try:
+            ref, tf = plan_to_reference(wp, self.N, self.wp_dt, v)
+            accel, delta, info = self._solve(ref, tf, v)
+        except Exception as e:  # noqa: BLE001  — any solver failure falls back to the baseline PID
+            meta["tracker_mode"] = "pid_fallback"
+            meta["tracker_error"] = f"{type(e).__name__}: {e}"[:200]
+            self._prev_steer = float(steer_pid)
+            return steer_pid, thr_pid, brk_pid, meta
+
+        # front-wheel angle (+left) -> CARLA steer (+right, normalized)
+        steer = float(np.clip(-delta / self.steer_gain, -1.0, 1.0))
+        if self.steer_rate_max > 0:
+            # control_pid is called once per simulation tick (synchronous mode), so use the
+            # simulation step, not wall-clock time (inference can take longer than one tick)
+            ds = self.steer_rate_max * self.control_dt
+            steer = float(np.clip(steer, self._prev_steer - ds, self._prev_steer + ds))
+        self._prev_steer = steer
+
+        if self.longitudinal == "pid":
+            throttle, brake = thr_pid, brk_pid
+        else:
+            v_des = max(0.0, v + accel * self.model_lookahead_s)
+            dv = float(np.clip(v_des - v, 0.0, 0.25))
+            throttle = float(np.clip(self._speed_pid.step(dv), 0.0, self.max_throttle))
+            brake = bool(brk_pid) or accel < self.brake_accel or v_des < 0.4
+            throttle = 0.0 if brake else throttle
+
+        meta.update({
+            "tracker_mode": self.controller,
+            "steer_tracker": steer,
+            "accel_cmd": accel,
+            "delta_cmd": delta,
+            "ref_v_end": float(ref[-1, 3]),
+            **{f"tracker_{k}": v_ for k, v_ in info.items()},
+        })
+        return steer, throttle, brake, meta
+
+
+def make_tracker_from_env() -> TrajectoryTracker:
+    """Build a tracker from B2D_* environment variables (set by run_closedloop.sh / compose)."""
+    env = os.environ.get
+    return TrajectoryTracker(
+        controller=env("B2D_CONTROLLER", "pid"),
+        longitudinal=env("B2D_LONGITUDINAL", "pid"),
+        wheelbase=float(env("B2D_WHEELBASE", "1.327")),
+        steer_gain=float(env("B2D_STEER_GAIN", "0.36848336")),
+        min_track_speed=float(env("B2D_MIN_TRACK_SPEED", "1.0")),
+        steer_rate_max=float(env("B2D_STEER_RATE_MAX", "1.0")),
+        horizon_n=int(env("B2D_HORIZON_N", "20")),
+    )

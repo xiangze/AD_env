@@ -25,3 +25,12 @@
 [submodule "SparseDriveV2"]
 	path = SparseDriveV2
 	url = https://github.com/swc-17/SparseDriveV2
+[submodule "Bench2DriveZoo"]
+	path = Bench2DriveZoo
+	url = https://github.com/Thinklab-SJTU/Bench2DriveZoo.git
+[submodule "Hydra-NeXt"]
+	path = Hydra-NeXt
+	url = https://github.com/woxihuanjiangguo/Hydra-NeXt.git
+[submodule "Bench2Drive"]
+	path = Bench2Drive
+	url = https://github.com/Thinklab-SJTU/Bench2Drive.git

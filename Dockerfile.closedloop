@@ -1,3 +1,6 @@
+# NOTE (superseded): Hydra-NeXt の閉ループ評価は Dockerfile.b2dzoo / compose.b2dzoo.yml(make b2d-eval ALGO=hydranext)
+#   に移行した。このファイルは比較用に残している。Bench2Drive の評価器は CARLA を自分で起動するため、
+#   この構成(別コンテナの carla-server + CARLA_HOST)では評価器がサーバに接続しない。
 # ============================================================================
 # Dockerfile.closedloop  —  Hydra-NeXt 閉ループ評価 (CARLA 0.9.15 + Bench2Drive)
 #

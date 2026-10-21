@@ -1,0 +1,13 @@
+# Bench2DriveZoo/requirements.txt に無く、Bench2Drive leaderboard / scenario_runner /
+# team_code エージェントが実行時に必要とするもの (numpy/opencv の古い固定は採らない)
+pyquaternion
+xmlschema==1.0.18
+pexpect
+psutil
+requests
+shapely<2.0
+# CARLA 0.9.15 client as a cp38 wheel (more reliable than the py3.7 egg; PythonAPI/carla/agents
+# still comes from the mounted CARLA_ROOT through PYTHONPATH)
+carla==0.9.15
+# Hydra-NeXt (docs/INSTALL.md STEP 6)
+diffusers[torch]
