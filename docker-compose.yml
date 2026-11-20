@@ -75,7 +75,7 @@ services:
       - ./data/uniad_infos/others:/workspace/UniAD/data/others #:ro
       - /mnt/data/infos:/workspace/UniAD/data/infos
       - /mnt/data/others:/workspace/UniAD/data/others
-      - ./tools_cosim:/workspace/tools_cosim:ro
+      - ./tools_cosim:/workspace/UniAD/tools_cosim:ro
     environment:
       - CUDA_VISIBLE_DEVICES=${UNIAD_GPUS:-0,1,2,3,4,5,6,7}
       - MASTER_ADDR=${MASTER_ADDR:-localhost}
