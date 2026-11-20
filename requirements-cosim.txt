@@ -1,0 +1,4 @@
+# ホストで LQR 版 run_cosim.py を回すための固定依存
+# numpy 2.x は scipy(numpy1.x ビルド)と ABI 非互換 → 1.x に固定する
+numpy<2
+scipy>=1.10,<1.13

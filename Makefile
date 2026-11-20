@@ -550,3 +550,35 @@ down-closedloop:
 -include Makefile.sparsedrivev2
 include Makefile.acados
 include Makefile.acados.lqr-additions.mk
+
+COSIM_VENV ?= .venv_cosim
+COSIM_PY    = $(COSIM_VENV)/bin/python
+COSIM_REQ  ?= requirements-cosim.txt
+N  ?= 20
+TF ?= 3.0
+WB ?= 2.9
+ 
+# venv を作って依存を pin(stamp ファイルで再実行をスキップ=冪等)
+$(COSIM_VENV)/.installed: $(COSIM_REQ)
+	python3 -m venv $(COSIM_VENV)
+	$(COSIM_PY) -m pip install --upgrade pip
+	$(COSIM_PY) -m pip install -r $(COSIM_REQ)
+	$(COSIM_PY) -c "import numpy,scipy; print('numpy',numpy.__version__,'scipy',scipy.__version__)"
+	touch $@
+ 
+cosim-venv: $(COSIM_VENV)/.installed
+	@echo "✓ cosim venv ready: $(COSIM_VENV)"
+ 
+# 制御器単体スモーク(npz 不要)
+cosim-smoke: cosim-venv
+	$(COSIM_PY) lqr_tracker.py
+ 
+# LQR replay(PLAN/OUT を渡す)
+PLAN ?= /mnt/data/cosim/plans/uniad_plan.npz
+OUT  ?= /tmp/trace_lqr.csv
+cosim-lqr: cosim-venv
+	$(COSIM_PY) run_cosim.py --controller lqr --plan $(PLAN) --out $(OUT) \
+	  --N $(N) --Tf $(TF) --wheelbase $(WB)
+ 
+cosim-venv-clean:
+	rm -rf $(COSIM_VENV)

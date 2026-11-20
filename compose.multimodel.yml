@@ -32,6 +32,10 @@ services:
         target: /workspace/UniAD/ckpts
         read_only: true
         bind: { create_host_path: true }
+      - type: bind
+        source: /mnt/data/work_dirs/uniad
+        target: /workspace/UniAD/work_dirs
+        bind: { create_host_path: true }        
 
   # ---- VAD --------------------------------------------------------------
   vad:
@@ -48,6 +52,10 @@ services:
         source: /mnt/ckpts/vad
         target: /workspace/VAD/ckpts
         read_only: true
+        bind: { create_host_path: true }
+      - type: bind
+        source: /mnt/data/work_dirs/vad
+        target: /workspace/VAD/work_dirs
         bind: { create_host_path: true }
     command: sleep infinity
 
