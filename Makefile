@@ -13,7 +13,8 @@
         build-all build-parallel \
         up-uniad2 up-algengine up-simengine up-all \
         train-stage1 train-stage2 train-rl \
-        eval-openloop eval-closedloop eval-uniad-openloop\
+        eval-openloop eval-closedloop eval-worldengine-closedloop eval-closedloop-legacy \
+        eval-uniad-openloop eval-vad-base \
         rollout extract-rare tensorboard \
         down clean
 
@@ -56,7 +57,12 @@ help:
 	@echo "  make extract-rare     希少ケース抽出"
 	@echo "  make eval-openloop    Open-loop 評価"
 	@echo "  make eval-uniad-openloop Open-loop 評価(UniAD)"
-	@echo "  make eval-closedloop  Closed-loop 評価"
+	@echo "  make eval-worldengine-closedloop  Closed-loop 評価(WorldEngine)"
+	@echo "  make eval-closedloop  閉ループ評価の入口(系統の選び方を表示)"
+	@echo ""
+	@echo "【GPU 共有の事前チェック】"
+	@echo "  make gpu-status       GPU を使っているコンテナ・プロセスと空きメモリを表示"
+	@echo "  (GPU を使う評価・学習ターゲットは自動でチェック。GPU_CHECK=0 で無効、GPU_CHECK_FORCE=1 で警告のみ)"
 	@echo ""
 	@echo "【Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt)】"
 	@echo "  make b2d-help         b2d-* ターゲット一覧 (Makefile.b2dzoo)"
@@ -214,7 +220,7 @@ eval-openloop:
 	        configs/worldengine/e2e_uniad_50pct_rlft_rare_log.py \
 	        work_dirs/e2e_uniad_50pct_rlft_rare_log/epoch_8.pth 1"
 
-eval-closedloop:
+eval-worldengine-closedloop:
 	$(COMPOSE) --env-file $(ENV_FILE) exec simengine-head \
 	    bash /workspace/WorldEngine/projects/AlgEngine/scripts/run_ray_distributed_testing.sh \
 	        /workspace/WorldEngine/projects/AlgEngine/configs/worldengine/e2e_uniad_50pct_rlft_rare_log.py \
@@ -389,7 +395,8 @@ prepare-vad-data:
 	    --extra-tag vad_nuscenes --version v1.0-trainval --canbus ./data"
 
 # 評価は単一 GPU・非分散(VAD 公式の指定)
-eval-vad:
+# base compose のまま・prep なしで回す版。標準は後段の eval-vad(compose.multimodel.yml + prep-vad)
+eval-vad-base:
 	$(COMPOSE) --env-file $(ENV_FILE) exec vad bash -c "cd /workspace/VAD && \
 	  CUDA_VISIBLE_DEVICES=0 python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) \
 	    --launcher none --eval bbox --tmpdir tmp"
@@ -535,7 +542,9 @@ build-closedloop:
 HN_EVALCFG ?= adzoo/vad/configs/hydra_next/hydra_next_eval.py
 HN_CKPT    ?= /workspace/Hydra-NeXt/ckpts/hydra_next.pth
 
-eval-closedloop:
+# 旧構成(非推奨): Bench2Drive の評価器は CARLA を自前で起動するため carla-server には接続しない。
+# 新構成は make b2d-eval ALGO=hydranext(Makefile.b2dzoo)。
+eval-closedloop-legacy:
 	$(CL_COMPOSE) --env-file $(ENV_FILE) up -d carla-server hydranext
 	@echo "CARLA 起動待ち(RPC 2000)..."; sleep 20
 	$(CL_COMPOSE) --env-file $(ENV_FILE) exec hydranext bash -c \
@@ -548,6 +557,14 @@ eval-closedloop:
 
 down-closedloop:
 	$(CL_COMPOSE) --env-file $(ENV_FILE) stop hydranext carla-server
+
+# 閉ループ評価は系統ごとに名前を分けた(以前は eval-closedloop が 2 回定義され、後勝ちで旧構成が動いていた)
+eval-closedloop:
+	@echo "閉ループ評価は系統を指定してください:"
+	@echo "  make b2d-eval ALGO=uniad_tiny|uniad_base|vad|hydranext [CONTROLLER=pid|lqr] [ROUTES=dev10|220]  (CARLA / Bench2Drive)"
+	@echo "  make eval-worldengine-closedloop                                                         (WorldEngine / SimEngine)"
+	@echo "  make eval-closedloop-legacy                                                              (旧 Hydra-NeXt 構成・非推奨)"
+	@exit 2
 
 # ---- SparseDriveV2 (NAVSIM トラック) --------------------------------------
 -include Makefile.sparsedrivev2
@@ -588,3 +605,6 @@ cosim-venv-clean:
 
 # ---- Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt) ---------------
 -include Makefile.b2dzoo
+
+# ---- GPU 共有の事前チェック(GPU を使うターゲットに gpu-check-<svc> を挟む。最後に include)
+include Makefile.gpucheck

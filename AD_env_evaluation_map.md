@@ -1,6 +1,6 @@
 # AD_env 評価環境マップ
 
-> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3）／ 2026-11-20 時点
+> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正）／ 2026-11-21 時点
 > 出典: `docker-compose.yml`, `compose.*.yml`, `Makefile`, `Makefile.*`
 
 E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、開ループと閉ループの両方で評価するための 5 系統のコンテナ構成。
@@ -9,6 +9,7 @@ E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、�
 - `data/` = `${HOST_DATA_ROOT}`（既定 `/mnt/data`）
 - `ckpts/` = `${HOST_CKPT_DIR}`（既定 `/mnt/ckpts`）
 - GPU は 1 枚（RTX 3080 Ti）を全コンテナで共有する。重い評価は系統ごとに順番に回す。
+  GPU を使う評価・学習ターゲットは、開始前に `gpu-check` が他コンテナの GPU 使用と空きメモリを確認する（`make gpu-status` で状況表示）。
 
 ---
 
@@ -69,8 +70,8 @@ flowchart LR
   D4 --> CARLA
   D5 --> WE
 
-  uniad2 -- "make export-plan-uniad" --> plans
-  vad -- "make export-plan-vad" --> plans
+  uniad2 -- "make export-plan-uniad（--out pkl → extract_plan.py）" --> plans
+  vad -- "make export-plan-vad（--out pkl → extract_plan.py）" --> plans
   plans --> acados --> control
 
   b2dhn -. "CARLA_EXTERNAL=1（任意）" .-> b2dcarla
@@ -93,7 +94,7 @@ flowchart LR
 flowchart LR
   log["nuScenes ログ<br/>6 カメラ + CAN bus<br/>自車軌跡 = 正解"] --> planner["E2E プランナ<br/>UniAD / VAD / SparseDrive"]
   planner --> m1["開ループ指標<br/>L2 誤差 · 衝突率 · NDS など"]
-  planner -- "export-plan-*" --> npz[("plan.npz<br/>将来軌道")]
+  planner -- "export-plan-*<br/>--out pkl → extract_plan.py" --> npz[("plan.npz<br/>将来軌道")]
   npz --> trk["追従制御<br/>run_cosim.py<br/>acados | lqr"]
   trk --> m2["制御トレース<br/>solve 率 · 飽和率 · a, δ"]
   log -. "次フレームもログのまま" .-> log
@@ -135,8 +136,9 @@ flowchart LR
 | E2E × 制御 | + `compose.acados.yml` | `Makefile.acados`, `Makefile.acados.lqr-additions.mk` | acados | `Dockerfile.acados` → acados-mpc |
 | NAVSIM | + `compose.sparsedrivev2.yml` | `Makefile.sparsedrivev2`（sv2-*） | sparsedrivev2 | `Dockerfile.sparsedrivev2` |
 | CARLA 閉ループ | + `compose.b2dzoo.yml` | `Makefile.b2dzoo`（b2d-*） | b2d-zoo, b2d-hydranext, b2d-carla\*, b2d-nusc\* | `Dockerfile.b2dzoo` → b2dzoo（4 サービス共通） |
+| GPU チェック | （compose なし・ホストで実行） | `Makefile.gpucheck`（gpu-check-*, gpu-status） | — | `scripts/gpu_precheck.py` |
 | WorldEngine | `docker-compose.yml` のみ | `Makefile` | algengine, simengine-head/worker, tensorboard | algengine / simengine |
-| 旧 CARLA | + `compose.multimodel.yml` | `Makefile`（eval-closedloop） | hydranext, carla-server | `Dockerfile.closedloop`, carlasim/carla |
+| 旧 CARLA | + `compose.multimodel.yml` | `Makefile`（eval-closedloop-legacy） | hydranext, carla-server | `Dockerfile.closedloop`, carlasim/carla |
 
 \* は profile 指定時だけ起動する（`external-carla`、`nuscenes`）。
 
@@ -157,7 +159,7 @@ flowchart LR
 ### E2E × 制御（開ループ協調: uniad2 / vad → acados）
 
 1. `make build-acados` — acados イメージ
-2. `make export-plan-uniad` — 計画軌道を plans/ へ書き出し（VAD は `export-plan-vad`）
+2. `make export-plan-uniad` — UniAD を `--out` 付きで評価し、`tools_cosim/extract_plan.py` で plans/uniad_plan.npz に変換（VAD は `export-plan-vad`）
 3. `make acados-gen` — OCP ソルバ生成（初回のみ）
 4. `make cosim-uniad` — acados で追従（LQR は `cosim-uniad-lqr`）
 5. `make cosim-report` — solve 率・飽和率の要約（比較は `cosim-compare`）
@@ -186,21 +188,21 @@ flowchart LR
 2. `make train-rl` — AlgEngine で RL fine-tune
 3. `make rollout` — SimEngine で rollout
 4. `make eval-openloop` — AlgEngine の開ループ評価
-5. 閉ループ評価は名前の衝突で実行できない（注意点 1）
+5. `make eval-worldengine-closedloop` — SimEngine の閉ループ評価（`make eval-closedloop` は系統の選び方を表示するだけ）
 
 ---
 
-## 5. 現ブランチで動かない・つながっていない箇所
+## 5. 以前の不具合と対応
 
-Makefile と compose を読んで見つけたもの（実行はしていない）。
+96e9fa3 時点で見つかった不具合と、その対応。
 
-1. **`eval-closedloop` と `eval-vad` が Makefile 内で 2 回定義されている**
-   make は後の定義を使う（`overriding recipe` 警告）。`make eval-closedloop` は WorldEngine の閉ループ評価ではなく旧 Hydra-NeXt 構成（hydranext + carla-server）を起動し、WorldEngine 版は実行できない。WorldEngine 版を `eval-worldengine-closedloop` などに改名し、Hydra-NeXt は `make b2d-eval ALGO=hydranext` に寄せるとよい。
-2. **`Dockerfile.acados` が存在しないファイルを COPY している**
-   `uniad_vad_acados_mpc.py` がリポジトリに無いため `make build-acados` が失敗し、acados 版も LQR 版も `cosim-*` が全部止まる（`acados-gen` もこのモジュールを import する）。
-3. **`export-plan-vad` が未定義の変数 `SD_COMPOSE` を使っている**
-   `SD_COMPOSE` は include されていない `Makefile.sparsedrive` にしか無いので空に展開され、コマンドが `--env-file …` から始まって失敗する。
-4. **計画軌道の書き出しがまだつながっていない**
-   UniAD / VAD には `DUMP_PLAN` フックが入っていない（Makefile.acados のコメント通り）。また cp 元の `/mnt/data/work_dirs/uniad/plan.npz` と `/mnt/data/work_dirs/vad/plan.npz` は、uniad2 の work_dirs（名前付きボリューム）、vad の work_dirs（`./work_dirs/vad`）のどちらとも一致しない。
-5. **GPU は 1 枚を全コンテナで共有している**
-   CARLA 閉ループでは CARLA（2〜4 GB）とモデルが同じ GPU に載る。他の系統のコンテナで推論中は避け、まず UniAD-Tiny と dev10 で確かめる。
+| # | 不具合 | 対応 |
+|---|---|---|
+| 1 | `eval-closedloop` と `eval-vad` が Makefile 内で 2 回定義され、後の定義が使われていた（WorldEngine の閉ループ評価が実行できなかった） | WorldEngine 版を `eval-worldengine-closedloop`、旧 Hydra-NeXt 版を `eval-closedloop-legacy`、base compose の VAD 版を `eval-vad-base` に改名。`eval-closedloop` は系統の選び方を表示して終了する |
+| 2 | `Dockerfile.acados` が存在しない `uniad_vad_acados_mpc.py` を COPY していた | master 59a39be で追加済み（withb2dzoo に取り込み） |
+| 3 | `export-plan-vad` が未定義の `SD_COMPOSE` を使っていた | `PLAN_COMPOSE`（`docker-compose.yml + compose.multimodel.yml`）に変更 |
+| 4 | 計画軌道の書き出し（`DUMP_PLAN` フック）が無く、cp 元パスもマウント先と不一致 | 上流コードは変えず `tools/test.py --out` の pkl を `tools_cosim/extract_plan.py` で npz に変換。取り出しは `docker compose cp` で、work_dirs のマウント方式に依存しない |
+| 5 | GPU 1 枚を全コンテナで共有していて、別系統の評価と重なると OOM や大幅な低速化が起きる | `scripts/gpu_precheck.py` + `Makefile.gpucheck`。GPU を使うターゲットの前に、他コンテナの GPU 計算・自コンテナに残ったプロセス・空きメモリ（既定 4000 MiB、CARLA 閉ループは 8000 MiB）を確認して止める。`GPU_CHECK_FORCE=1` で警告のみ、`GPU_CHECK=0` で無効 |
+
+`extract_plan.py` は UniAD/VAD の LiDAR 座標系 [x 右, y 前] を run_cosim.py の [前, 左] に変換し、
+先頭に現在位置 (0,0) を足す（`--Tf 3.0` で 0.5 s 間隔の 6 点に正しく対応させるため）。
