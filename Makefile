@@ -551,6 +551,7 @@ down-closedloop:
 include Makefile.acados
 include Makefile.acados.lqr-additions.mk
 
+#### E2E controller cosim
 COSIM_VENV ?= .venv_cosim
 COSIM_PY    = $(COSIM_VENV)/bin/python
 COSIM_REQ  ?= requirements-cosim.txt
@@ -582,3 +583,8 @@ cosim-lqr: cosim-venv
  
 cosim-venv-clean:
 	rm -rf $(COSIM_VENV)
+
+cosim-vad-lqr: up-acados
+	... exec acados python run_cosim.py --controller lqr \
+	    --plan /data/plans/vad_plan.npz \
+	    --out  /out/vad_control_trace_lqr.csv ...

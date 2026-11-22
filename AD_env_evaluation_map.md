@@ -103,6 +103,8 @@ flowchart LR
 
 ### 閉ループ（CARLA ＋ Bench2Drive）
 
+![](img/open_and_closeloop.png)
+
 ```mermaid
 flowchart LR
   carla["CARLA 0.9.15<br/>Bench2Drive ルート（dev10 / 220）"] -- センサ --> planner["E2E プランナ<br/>UniAD / VAD / Hydra-NeXt<br/>ad_*_agent.py"]
