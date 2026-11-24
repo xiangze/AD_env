@@ -66,7 +66,7 @@ def test_unknown_format_fails(tmp_path):
     pickle.dump({"foo": 1}, open(pkl, "wb"))
     r = subprocess.run([sys.executable, EXTRACT, "--in", str(pkl), "--out", str(tmp_path / "o.npz")],
                        capture_output=True, text=True)
-    assert r.returncode != 0 and "どちらの結果形式でもありません" in r.stderr
+    assert r.returncode != 0 and "どの結果形式でもありません" in r.stderr
 
 
 def test_end_to_end_with_run_cosim_lqr(tmp_path):
@@ -81,3 +81,12 @@ def test_end_to_end_with_run_cosim_lqr(tmp_path):
     assert rows[0] == "frame,a_mps2,delta_rad,solver_status,controller" and len(rows) == 6
     deltas = [float(x.split(",")[2]) for x in rows[1:]]
     assert deltas[0] > 0                                  # 左に寄る計画 → 左操舵(+)
+
+
+def test_sparsedrive_format(tmp_path):
+    traj = straight_left_turn_lidar()
+    res = [{"img_bbox": {"final_planning": traj, "planning_score": np.zeros((3, 6))}} for _ in range(2)]
+    d, _ = run_extract(tmp_path, res)
+    assert d["waypoints"].shape == (2, 7, 2)
+    np.testing.assert_allclose(d["waypoints"][1, 1:, 0], traj[:, 1])
+    assert (d["waypoints"][0, 1:, 1] > 0).all() and list(d["command"]) == [-1, -1]

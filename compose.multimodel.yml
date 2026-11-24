@@ -85,6 +85,11 @@ services:
         target: /workspace/SparseDrive/ckpts
         read_only: true
         bind: { create_host_path: true }
+      # 協調シミュレーション: 推論結果 pkl → plan npz の変換スクリプト(export-plan-sparsedrive)
+      - type: bind
+        source: ./tools_cosim
+        target: /workspace/SparseDrive/tools_cosim
+        read_only: true
     ipc: host
     deploy:
       resources:

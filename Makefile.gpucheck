@@ -39,13 +39,13 @@ eval-uniad eval-uniad-openloop export-plan-uniad train-stage1 train-stage2 \
   eval-compression-uniad distill-uniad: | gpu-check-uniad2
 eval-vad eval-vad-base eval-vad-tiny export-plan-vad train-vad-tiny train-vad-base \
   eval-compression-vad distill-vad: | gpu-check-vad
-eval-sparsedrive: | gpu-check-sparsedrive
+eval-sparsedrive export-plan-sparsedrive: | gpu-check-sparsedrive
 # ---- WorldEngine ----
 train-rl eval-openloop: | gpu-check-algengine
 rollout eval-worldengine-closedloop: | gpu-check-simengine
 eval-closedloop-legacy: | gpu-check-legacy-closedloop
 # ---- NAVSIM ----
-sv2-eval-v1 sv2-eval-v2 sv2-eval-navhard sv2-train-v1 sv2-train-v2: | gpu-check-sparsedrivev2
+sv2-eval-v1 sv2-eval-v2 sv2-eval-navhard sv2-train-v1 sv2-train-v2 export-plan-sv2: | gpu-check-sparsedrivev2
 # ---- CARLA 閉ループ / step 3 ----
 b2d-eval: | gpu-check-$(call B2D_SVC,$(ALGO))
 b2d-nusc-uniad b2d-nusc-vad: | gpu-check-b2d-nusc

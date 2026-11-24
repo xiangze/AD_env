@@ -570,6 +570,8 @@ eval-closedloop:
 -include Makefile.sparsedrivev2
 include Makefile.acados
 include Makefile.acados.lqr-additions.mk
+# SparseDrive / SparseDriveV2 の協調シミュレーション(Makefile.acados・Makefile.sparsedrivev2 の変数を使う)
+include Makefile.cosim.sparsedrive
 
 COSIM_VENV ?= .venv_cosim
 COSIM_PY    = $(COSIM_VENV)/bin/python

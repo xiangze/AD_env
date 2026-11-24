@@ -1,6 +1,6 @@
 # AD_env 評価環境マップ
 
-> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正）／ 2026-11-21 時点
+> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正 + SparseDrive/V2 協調シミュレーション）／ 2026-11-24 時点
 > 出典: `docker-compose.yml`, `compose.*.yml`, `Makefile`, `Makefile.*`
 
 E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、開ループと閉ループの両方で評価するための 5 系統のコンテナ構成。
@@ -38,7 +38,7 @@ flowchart LR
   %% ---------- E2E × 制御 ----------
   subgraph COSIM["E2E × 制御（開ループ・オフライン）<br/>+ compose.acados.yml"]
     plans[("data/cosim/plans/*_plan.npz")]
-    acados["acados<br/>Dockerfile.acados<br/>run_cosim.py --controller acados | lqr"]
+    acados["acados<br/>Dockerfile.acados<br/>run_cosim.py（replay）<br/>rollout_tracking.py（計画を走らせる）<br/>--controller acados | lqr"]
     control[("data/cosim/control/*.csv")]
   end
 
@@ -72,7 +72,10 @@ flowchart LR
 
   uniad2 -- "make export-plan-uniad（--out pkl → extract_plan.py）" --> plans
   vad -- "make export-plan-vad（--out pkl → extract_plan.py）" --> plans
+  sparsedrive -- "make export-plan-sparsedrive" --> plans
+  sv2 -- "make export-plan-sv2（navsim_cosim.py export）" --> plans
   plans --> acados --> control
+  control -. "make score-sv2-tracked（追従後軌跡を PDMS で再採点）" .-> sv2
 
   b2dhn -. "CARLA_EXTERNAL=1（任意）" .-> b2dcarla
   b2dzoo -. "CARLA_EXTERNAL=1（任意）" .-> b2dcarla
@@ -163,6 +166,21 @@ flowchart LR
 3. `make acados-gen` — OCP ソルバ生成（初回のみ）
 4. `make cosim-uniad` — acados で追従（LQR は `cosim-uniad-lqr`）
 5. `make cosim-report` — solve 率・飽和率の要約（比較は `cosim-compare`）
+
+### E2E × 制御: SparseDrive / SparseDriveV2
+
+SparseDrive（nuScenes 開ループ）は UniAD/VAD と同じ手順。
+
+1. `make export-plan-sparsedrive` — SparseDrive を `--out` 付きで評価し、plans/sparsedrive_plan.npz に変換
+2. `make cosim-sparsedrive` — acados で追従（LQR は `cosim-sparsedrive-lqr`）
+
+SparseDriveV2（NAVSIM v1。先に `make sv2-cache-test sv2-metric-v1`）は、計画を追従器で走らせた軌跡を PDM スコアにかけ直せる。
+
+1. `make export-plan-sv2` — `navsim_cosim.py export` で navtest の計画（8 点 × 0.5 s）を plans/sv2_plan.npz に保存
+2. `make cosim-sv2-lqr` — 1 フレーム目の制御入力の replay（acados は `cosim-sv2`、`--Tf 4.0`）
+3. `make rollout-sv2 CTRL=lqr` — 計画の 4 秒を制御周期 0.1 s で走らせ、軌跡を control/sv2_tracked_lqr.npz に
+4. `make score-sv2-tracked CTRL=lqr` — 計画と追従後軌跡を同じトークンで PDMS 採点し、差分を control/sv2_score_lqr.json に
+5. `make cosim-summary` — control/ の replay・rollout・PDMS を 1 つの表に（3〜4 は `make cosim-sv2-all CTRL=lqr` で通し）
 
 ### NAVSIM（sparsedrivev2）
 

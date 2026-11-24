@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-extract_plan.py — UniAD / VAD の評価結果 pkl から将来 ego 軌道を取り出し、run_cosim.py 用の npz にする
+extract_plan.py — UniAD / VAD / SparseDrive の評価結果 pkl から将来 ego 軌道を取り出し、run_cosim.py 用の npz にする
 
 UniAD・VAD の上流コードは変更しない。どちらも tools/test.py の `--out <pkl>` で全サンプルの
 推論結果を保存できるので、その pkl を読む(以前 Makefile.acados が想定していた DUMP_PLAN フックの代わり)。
@@ -8,6 +8,8 @@ UniAD・VAD の上流コードは変更しない。どちらも tools/test.py �
   UniAD : {'bbox_results': [ {'planning_traj': (1,6,2) 累積位置, 'token', 'command', ...}, ... ]}
   VAD   : [ {'pts_bbox': {'ego_fut_preds': (3,6,2) 1 ステップ毎の変位, 'ego_fut_cmd': one-hot(3)}}, ... ]
           → ego_fut_cmd の指す 1 本を選んで cumsum(VAD の planner 評価と同じ処理)
+  SparseDrive : [ {'img_bbox': {'final_planning': (6,2) 累積位置, ...}}, ... ]
+          → decoder がコマンドと planning_score で選んだ 1 本(planning_eval.py と同じ値)
 
 出力 npz(run_cosim.py の load_plan と互換):
   waypoints : (T, M+1, 2) float  [前方 x, 左 y] [m]。先頭に現在位置 (0,0) を足すので
@@ -16,7 +18,7 @@ UniAD・VAD の上流コードは変更しない。どちらも tools/test.py �
   token     : (T,) str    nuScenes sample token(UniAD のみ。無ければ空文字)
   command   : (T,) int    走行コマンド(0:右 1:左 2:直進。取れなければ -1)
 
-座標系: nuScenes の UniAD/VAD は LiDAR 座標系 [x 右, y 前] で軌道を出すので、既定 --frame lidar で
+座標系: nuScenes の UniAD/VAD/SparseDrive は LiDAR 座標系 [x 右, y 前] で軌道を出すので、既定 --frame lidar で
 [前, 左] = [y, -x] に変換する。すでに [前, 左] の場合は --frame ego。
 
   python tools_cosim/extract_plan.py --in work_dirs/uniad_results.pkl --out work_dirs/uniad_plan.npz
@@ -78,7 +80,16 @@ def frames_from_results(res):
             sel = preds[k if 0 <= k < len(preds) else 0]
             out.append((np.cumsum(sel, axis=0), str(r.get("token", pb.get("token", ""))), k))
         return out, "vad"
-    raise ValueError("UniAD / VAD のどちらの結果形式でもありません")
+    if isinstance(res, list) and res and isinstance(res[0], dict) and "img_bbox" in res[0]:   # SparseDrive
+        for r in res:
+            ib = r["img_bbox"]
+            if "final_planning" not in ib:
+                raise KeyError("SparseDrive 結果に final_planning がありません(stage2 の config で評価したか確認)")
+            fp = _np(ib["final_planning"])
+            out.append((fp.reshape(-1, fp.shape[-1])[:, :2], str(r.get("token", ib.get("token", ""))),
+                        _command_index(ib.get("ego_fut_cmd", ib.get("gt_ego_fut_cmd")))))
+        return out, "sparsedrive"
+    raise ValueError("UniAD / VAD / SparseDrive のどの結果形式でもありません")
 
 
 def main(argv=None):
