@@ -34,7 +34,7 @@ services:
     hostname: sparsedrivev2
     runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=${SPARSEV2_GPUS:-0}
+      - NVIDIA_VISIBLE_DEVICES=${GPU_SPARSEDRIVEV2:-${SPARSEV2_GPUS:-0}}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
       - HF_TOKEN=${HF_TOKEN:-}
       # NAVSIM 環境変数は Dockerfile 側で設定済み (NAVSIM_DEVKIT_ROOT=/workspace/SparseDriveV2 など)

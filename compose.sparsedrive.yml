@@ -17,7 +17,7 @@ services:
     container_name: sparsedrive
     runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=${SPARSE_GPUS:-0}
+      - NVIDIA_VISIBLE_DEVICES=${GPU_SPARSEDRIVE:-${SPARSE_GPUS:-0}}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
     shm_size: "16g"
     volumes:
@@ -43,6 +43,6 @@ services:
     deploy:
       resources:
         reservations:
-          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+          devices: [{ driver: nvidia, device_ids: ["${GPU_SPARSEDRIVE:-${SPARSE_GPUS:-0}}"], capabilities: [gpu] }]
     working_dir: /workspace/SparseDrive
     command: sleep infinity

@@ -39,6 +39,7 @@ b2d-help:
 	@echo "  make b2d-eval ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|xml>"
 	@echo "  make b2d-matrix ALGOS=\"...\" CONTROLLERS=\"...\"   then  make b2d-compare"
 	@echo "  make b2d-shell SVC=b2d-zoo|b2d-hydranext"
+	@echo "  GPU 2 枚: .env に GPU_B2D=0,1 → make b2d-eval ... MODEL_GPU=0 CARLA_GPU=1(コンテナ内の番号)"
 	@echo "  step 3 (nuScenes open-loop on the merged mmcv): make b2d-nusc-uniad | b2d-nusc-vad"
 
 b2d-submodules:
@@ -87,6 +88,7 @@ b2d-carla-up:
 b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up)
 	$(B2D_EXEC) -e B2D_CONTROLLER=$(CONTROLLER) -e B2D_LONGITUDINAL=$(LONGITUDINAL) \
 	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) \
+	  $(if $(MODEL_GPU),-e B2D_MODEL_GPU=$(MODEL_GPU)) $(if $(CARLA_GPU),-e B2D_CARLA_GPU=$(CARLA_GPU)) \
 	  $(call B2D_SVC,$(ALGO)) bash /workspace/tools/run_closedloop.sh $(ALGO) $(ROUTES)
 
 b2d-matrix:

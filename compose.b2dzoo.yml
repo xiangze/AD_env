@@ -31,7 +31,10 @@ x-b2d-build: &b2d-build
     WITH_ACADOS: ${B2D_WITH_ACADOS:-0}
 
 x-b2d-env: &b2d-env
-  NVIDIA_VISIBLE_DEVICES: ${B2D_GPUS:-0}
+  NVIDIA_VISIBLE_DEVICES: ${GPU_B2D:-${B2D_GPUS:-0}}
+  # GPU_B2D に 2 枚(例 "0,1")を割り当てたとき、コンテナ内の番号でモデルと CARLA 描画を分けられる
+  B2D_MODEL_GPU: ${B2D_MODEL_GPU:-0}
+  B2D_CARLA_GPU: ${B2D_CARLA_GPU:-0}
   NVIDIA_DRIVER_CAPABILITIES: all
   HF_TOKEN: ${HF_TOKEN:-}
   CKPT_DIR: /workspace/ckpts
@@ -52,7 +55,7 @@ x-b2d-common: &b2d-common
   deploy:
     resources:
       reservations:
-        devices: [{ driver: nvidia, count: all, capabilities: [gpu, compute, utility, graphics] }]
+        devices: [{ driver: nvidia, device_ids: ["${GPU_B2D:-${B2D_GPUS:-0}}"], capabilities: [gpu, compute, utility, graphics] }]
 
 services:
   b2d-zoo:

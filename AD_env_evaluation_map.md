@@ -1,6 +1,6 @@
 # AD_env 評価環境マップ
 
-> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正 + SparseDrive/V2 協調シミュレーション）／ 2026-11-24 時点
+> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正 + SparseDrive/V2 協調シミュレーション + 複数 GPU 割り当て）／ 2026-11-26 時点
 > 出典: `docker-compose.yml`, `compose.*.yml`, `Makefile`, `Makefile.*`
 
 E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、開ループと閉ループの両方で評価するための 5 系統のコンテナ構成。
@@ -8,8 +8,9 @@ E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、�
 
 - `data/` = `${HOST_DATA_ROOT}`（既定 `/mnt/data`）
 - `ckpts/` = `${HOST_CKPT_DIR}`（既定 `/mnt/ckpts`）
-- GPU は 1 枚（RTX 3080 Ti）を全コンテナで共有する。重い評価は系統ごとに順番に回す。
-  GPU を使う評価・学習ターゲットは、開始前に `gpu-check` が他コンテナの GPU 使用と空きメモリを確認する（`make gpu-status` で状況表示）。
+- GPU はサービスごとに `.env` の `GPU_*` 変数で割り当てる（既定はすべて GPU 0 = 1 枚を共有）。
+  GPU を使う評価・学習ターゲットは、開始前に `gpu-check` が「同じ GPU を使う他コンテナの計算」と空きメモリを確認する（`make gpu-status` で状況表示）。
+  GPU が複数あれば系統ごとに分けられる（6 章）。
 
 ---
 
@@ -220,7 +221,38 @@ SparseDriveV2（NAVSIM v1。先に `make sv2-cache-test sv2-metric-v1`）は、�
 | 2 | `Dockerfile.acados` が存在しない `uniad_vad_acados_mpc.py` を COPY していた | master 59a39be で追加済み（withb2dzoo に取り込み） |
 | 3 | `export-plan-vad` が未定義の `SD_COMPOSE` を使っていた | `PLAN_COMPOSE`（`docker-compose.yml + compose.multimodel.yml`）に変更 |
 | 4 | 計画軌道の書き出し（`DUMP_PLAN` フック）が無く、cp 元パスもマウント先と不一致 | 上流コードは変えず `tools/test.py --out` の pkl を `tools_cosim/extract_plan.py` で npz に変換。取り出しは `docker compose cp` で、work_dirs のマウント方式に依存しない |
-| 5 | GPU 1 枚を全コンテナで共有していて、別系統の評価と重なると OOM や大幅な低速化が起きる | `scripts/gpu_precheck.py` + `Makefile.gpucheck`。GPU を使うターゲットの前に、他コンテナの GPU 計算・自コンテナに残ったプロセス・空きメモリ（既定 4000 MiB、CARLA 閉ループは 8000 MiB）を確認して止める。`GPU_CHECK_FORCE=1` で警告のみ、`GPU_CHECK=0` で無効 |
+| 5 | GPU 1 枚を全コンテナで共有していて、別系統の評価と重なると OOM や大幅な低速化が起きる | 1 枚の場合: `scripts/gpu_precheck.py` + `Makefile.gpucheck` が、GPU を使うターゲットの前に、同じ GPU での他コンテナの計算・自コンテナに残ったプロセス・空きメモリ（既定 4000 MiB、CARLA 閉ループは 8000 MiB）を確認して止める（`GPU_CHECK_FORCE=1` で警告のみ、`GPU_CHECK=0` で無効）。複数枚の場合: `GPU_*` 変数で系統ごとに別の GPU を割り当てられる（6 章） |
 
 `extract_plan.py` は UniAD/VAD の LiDAR 座標系 [x 右, y 前] を run_cosim.py の [前, 左] に変換し、
 先頭に現在位置 (0,0) を足す（`--Tf 3.0` で 0.5 s 間隔の 6 点に正しく対応させるため）。
+
+---
+
+## 6. 複数 GPU の割り当て
+
+各サービスの GPU は `.env` の変数で決まる。値はホストの GPU 番号（`nvidia-smi` の index）で、カンマ区切りで複数枚、`all` で全部。
+compose は同じ値を `NVIDIA_VISIBLE_DEVICES` と deploy の `device_ids` の両方に入れるので、コンテナには割り当てた GPU だけが 0 番から振り直されて見える。
+
+| 変数 | サービス | 旧変数（新変数が空のとき使う） |
+|---|---|---|
+| `GPU_UNIAD2` | uniad2 | （`UNIAD_GPUS` は廃止） |
+| `GPU_VAD` | vad | `VAD_GPUS` |
+| `GPU_SPARSEDRIVE` | sparsedrive | `SPARSE_GPUS` |
+| `GPU_SPARSEDRIVEV2` | sparsedrivev2 | `SPARSEV2_GPUS` |
+| `GPU_B2D` | b2d-zoo, b2d-hydranext, b2d-carla, b2d-nusc | `B2D_GPUS` |
+| `GPU_ALGENGINE` | algengine | （`ALGE_GPUS` は廃止） |
+| `GPU_SIMENGINE` | simengine-head / worker（Ray の GPU 数は `RAY_NUM_GPUS`） | （`SIME_GPUS` は廃止） |
+| `GPU_LEGACY_CL` | hydranext, carla-server（旧構成） | `CL_GPUS` |
+
+```bash
+make gpu-layout                      # いまの割り当てを表示し、存在しない GPU 番号を NG にする
+make gpu-layout-suggest GPUS_N=2     # GPU 2 枚向けの GPU_* の例（.env に貼る）
+make gpu-status                      # GPU ごとの空きメモリと、使っているコンテナ
+```
+
+- **2 枚の例**: CARLA 閉ループと NAVSIM を GPU 0、nuScenes 開ループと WorldEngine を GPU 1 に分ける（`gpu-layout-suggest` の出力）。
+  別の GPU で動いている評価は `gpu-check` が止めないので、系統をまたいで並行に回せる。
+- **CARLA 閉ループで 2 枚使う**: `GPU_B2D=0,1` にして `make b2d-eval ALGO=vad MODEL_GPU=0 CARLA_GPU=1`。
+  モデル（CUDA）はコンテナ内 0 番、CARLA の描画（Vulkan）は 1 番に分かれる（`.env` の `B2D_MODEL_GPU` / `B2D_CARLA_GPU` でも指定できる）。
+- **学習を複数枚で**: `GPU_UNIAD2=0,1,2,3` のように割り当て、学習ターゲットのプロセス数（`N_GPUS` / `FT_GPUS`）もそろえる。
+- 以前の `UNIAD_GPUS` / `ALGE_GPUS` / `SIME_GPUS` はコンテナ内の `CUDA_VISIBLE_DEVICES` で、既定の `SIME_GPUS=4,5,6,7` は GPU 1 枚の環境では何も見えなかった。新変数に置き換えた。

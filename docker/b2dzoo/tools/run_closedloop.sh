@@ -11,6 +11,10 @@
 #     B2D_LONGITUDINAL pid | model                  (default pid)
 #     TAG              output directory name (default <algo>_<controller>_<routes>)
 #     GPU_RANK         GPU index inside the container (default 0)
+#     B2D_MODEL_GPU    GPU (container index) for the planner / CUDA      (default GPU_RANK)
+#     B2D_CARLA_GPU    GPU (container index) CARLA renders on (Vulkan)   (default GPU_RANK)
+#                      With GPU_B2D="0,1" in .env, B2D_MODEL_GPU=0 B2D_CARLA_GPU=1 puts the
+#                      model and CARLA on different physical GPUs.
 #     MAX_RESTARTS     restarts after a CARLA crash (default 20; RESUME skips finished routes)
 #     CARLA_EXTERNAL=1 + CARLA_HOST/CARLA_PORT : use an already running CARLA server
 #
@@ -29,6 +33,8 @@ ALGO="${1:?usage: run_closedloop.sh <uniad_tiny|uniad_base|vad|hydranext> [dev10
 ROUTES_ARG="${2:-${ROUTES:-dev10}}"
 CONTROLLER="${B2D_CONTROLLER:-pid}"
 GPU_RANK="${GPU_RANK:-0}"
+MODEL_GPU="${B2D_MODEL_GPU:-${GPU_RANK}}"
+CARLA_GPU="${B2D_CARLA_GPU:-${GPU_RANK}}"
 MAX_RESTARTS="${MAX_RESTARTS:-20}"
 B2D="${BENCH2DRIVE_ROOT:-/workspace/Bench2Drive}"
 CKPT_DIR="${CKPT_DIR:-/workspace/ckpts}"
@@ -84,7 +90,9 @@ export TEAM_CONFIG="${CFG}+${CKPT_DIR}/${CKPT}"
 export CHECKPOINT_ENDPOINT="${OUT}/result.json"
 export SAVE_PATH="${OUT}/save"
 export B2D_CONTROLLER="${CONTROLLER}"
-export CUDA_VISIBLE_DEVICES="${GPU_RANK}"
+# The agent runs inside the evaluator process -> CUDA sees only MODEL_GPU (as cuda:0).
+# CARLA is started by the evaluator with -graphicsadapter=CARLA_GPU (Vulkan ignores CUDA_VISIBLE_DEVICES).
+export CUDA_VISIBLE_DEVICES="${MODEL_GPU}"
 PORT="${CARLA_PORT:-30000}"; TM_PORT="${TM_PORT:-50000}"
 HOST_ARGS=()
 [ "${CARLA_EXTERNAL:-0}" = 1 ] && HOST_ARGS=(--host="${CARLA_HOST:-carla-server}")
@@ -108,6 +116,7 @@ kill_carla() {
 {
     echo "algo=${ALGO} controller=${CONTROLLER} longitudinal=${B2D_LONGITUDINAL:-pid} routes=${ROUTES_XML} (${N_ROUTES})"
     echo "agent=${TEAM_AGENT}"; echo "config=${TEAM_CONFIG}"; echo "zoo=${ZOO_ROOT} carla_external=${CARLA_EXTERNAL:-0}"
+    echo "gpus: NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-?} model=${MODEL_GPU} carla=${CARLA_GPU} (container indices)"
     (cd "${ZOO_ROOT}" && git rev-parse HEAD 2>/dev/null || true)
 } > "${OUT}/run_info.txt"
 cat "${OUT}/run_info.txt"
@@ -125,7 +134,7 @@ while :; do
         --checkpoint="${CHECKPOINT_ENDPOINT}" --debug-checkpoint="${OUT}/live_results.txt" \
         --agent="${TEAM_AGENT}" --agent-config="${TEAM_CONFIG}" \
         --debug=0 --resume=True --port="${PORT}" --traffic-manager-port="${TM_PORT}" \
-        --gpu-rank="${GPU_RANK}" "${HOST_ARGS[@]}" \
+        --gpu-rank="${CARLA_GPU}" "${HOST_ARGS[@]}" \
         2>&1 | tee "${OUT}/logs/attempt_${attempt}.log"
 done
 kill_carla
