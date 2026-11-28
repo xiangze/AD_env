@@ -2,3 +2,5 @@
 data
 old
 _VAD
+__pycache__/
+.pytest_cache/

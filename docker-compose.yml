@@ -77,7 +77,9 @@ services:
       - /mnt/data/others:/workspace/UniAD/data/others
       - ./tools_cosim:/workspace/UniAD/tools_cosim:ro
     environment:
-      - CUDA_VISIBLE_DEVICES=${UNIAD_GPUS:-0,1,2,3,4,5,6,7}
+      # GPU は NVIDIA_VISIBLE_DEVICES でコンテナ単位に割り当てる(ホストの番号。scripts/gpu_layout.py)
+      - NVIDIA_VISIBLE_DEVICES=${GPU_UNIAD2:-0}
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
       - MASTER_ADDR=${MASTER_ADDR:-localhost}
       - MASTER_PORT=${MASTER_PORT:-29500}
     ipc: host
@@ -87,7 +89,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["${GPU_UNIAD2:-0}"]
               capabilities: [gpu]
     command: >
       bash -c "
@@ -110,7 +112,8 @@ services:
     volumes:
       *common-volumes
     environment:
-      - CUDA_VISIBLE_DEVICES=${ALGE_GPUS:-0,1,2,3,4,5,6,7}
+      - NVIDIA_VISIBLE_DEVICES=${GPU_ALGENGINE:-0}
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
       - MASTER_ADDR=${MASTER_ADDR:-localhost}
       - MASTER_PORT=${MASTER_PORT:-29501}
       - WORLDENGINE_ROOT=/workspace/WorldEngine
@@ -127,7 +130,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["${GPU_ALGENGINE:-0}"]
               capabilities: [gpu]
     working_dir: /workspace/WorldEngine/projects/AlgEngine
     command: sleep infinity
@@ -147,9 +150,10 @@ services:
     volumes:
       *common-volumes
     environment:
-      - CUDA_VISIBLE_DEVICES=${SIME_GPUS:-4,5,6,7}
+      - NVIDIA_VISIBLE_DEVICES=${GPU_SIMENGINE:-0}
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
       - RAY_MODE=head
-      - RAY_NUM_GPUS=4
+      - RAY_NUM_GPUS=${RAY_NUM_GPUS:-1}
       - RAY_DASHBOARD_PORT=8265
       - RAY_REDIS_PORT=6379
       - WORLDENGINE_ROOT=/workspace/WorldEngine
@@ -167,7 +171,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["${GPU_SIMENGINE:-0}"]
               capabilities: [gpu]
     working_dir: /workspace/WorldEngine/projects/SimEngine
 
@@ -181,10 +185,11 @@ services:
     volumes:
       *common-volumes
     environment:
-      - CUDA_VISIBLE_DEVICES=all
+      - NVIDIA_VISIBLE_DEVICES=${GPU_SIMENGINE:-0}
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
       - RAY_MODE=worker
       - RAY_HEAD_ADDR=simengine-head
-      - RAY_NUM_GPUS=4
+      - RAY_NUM_GPUS=${RAY_NUM_GPUS:-1}
       - WORLDENGINE_ROOT=/workspace/WorldEngine
       - NUPLAN_MAPS_ROOT=/workspace/WorldEngine/data/raw/nuplan/maps
       - PYOPENGL_PLATFORM=egl
@@ -197,7 +202,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: all
+              device_ids: ["${GPU_SIMENGINE:-0}"]
               capabilities: [gpu]
     working_dir: /workspace/WorldEngine/projects/SimEngine
 
@@ -215,7 +220,7 @@ services:
       container_name: vad
       runtime: nvidia
       environment:
-        - NVIDIA_VISIBLE_DEVICES=${VAD_GPUS:-0}
+        - NVIDIA_VISIBLE_DEVICES=${GPU_VAD:-${VAD_GPUS:-0}}
         - NVIDIA_DRIVER_CAPABILITIES=compute,utility
       shm_size: "16g"
       volumes:
@@ -234,9 +239,9 @@ services:
           reservations:
             devices:
               - driver: nvidia
-                count: 1
+                device_ids: ["${GPU_VAD:-${VAD_GPUS:-0}}"]
                 capabilities: [gpu]
-              # VAD 評価は必ず 1 GPU で実行
+              # VAD 評価は必ず 1 GPU で実行(GPU_VAD に 1 枚だけ指定する)
       working_dir: /workspace/VAD
       command: sleep infinity
       

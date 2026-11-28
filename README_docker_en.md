@@ -96,7 +96,8 @@ across UniAD/VAD/etc.).
 ```dotenv
 HOST_DATA_ROOT=/mnt/data
 HOST_CKPT_DIR=/mnt/ckpts
-UNIAD_GPUS=0
+# GPUs are assigned per service with GPU_* (default 0). See make gpu-layout
+GPU_UNIAD2=0
 ```
 
 ---

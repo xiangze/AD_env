@@ -1,0 +1,8 @@
+# Bench2DriveZoo docs/INSTALL.md: "python3.8 should be strictly followed."
+# CUDA comes from the base image (nvidia/cuda 11.8 devel), not conda.
+name: b2d_zoo
+channels:
+  - conda-forge
+dependencies:
+  - python=3.8
+  - pip

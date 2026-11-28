@@ -5,7 +5,7 @@
 # 共有ボリューム /mnt/data/cosim/{plans,control} で受け渡す。
 #
 # 典型フロー(UniAD の場合):
-#   make export-plan-uniad   # E2E 推論を回し、各フレームの将来軌道を plans/ に書き出す
+#   make export-plan-uniad   # E2E 推論(--out pkl)→ extract_plan.py で将来軌道を plans/ に書き出す
 #   make acados-gen          # OCP ソルバの C コード生成+コンパイル(初回のみ)
 #   make cosim-uniad         # plans/ を読み、acados で [a,delta] を解いて control/ に出力
 #   make cosim-report        # 制御トレースの要約(solve率・飽和率など)
@@ -32,23 +32,38 @@ acados-gen: up-acados
 	  python -c "from uniad_vad_acados_mpc import build_solver; build_solver($(N), $(TF)); print('solver generated & compiled')"
 
 # ---- E2E プランナ軌道の書き出し ----------------------------------------
-# UniAD: 評価時に planning head の将来軌道を plans/ へダンプする。
-#   ※ UniAD/VAD は既定で軌道をファイル出力しない。plugin に小さな dump フックが要る
-#     (各 sample の SDC 予測軌道 (T,2) を npz に append)。下は想定コマンド。
+# UniAD/VAD の上流コードは変更しない。tools/test.py の --out で推論結果 pkl を保存し、
+# tools_cosim/extract_plan.py で run_cosim.py 用の npz(waypoints / v / token / command)に変換する。
+# 出来た npz は docker compose cp でホストの $(PLANS) に取り出す
+# (work_dirs が名前付きボリュームでも bind でも同じように動く)。
+# compose.multimodel.yml を重ねるのは eval-uniad / eval-vad とデータの置き場所を揃えるため。
+PLAN_COMPOSE ?= $(COMPOSE) -f docker-compose.yml -f compose.multimodel.yml
+UNIAD_PLAN_CFG  ?= projects/configs/stage2_e2e/base_e2e.py
+UNIAD_PLAN_CKPT ?= ckpts/uniad_base_e2e.pth
+VAD_CONFIG ?= projects/configs/VAD/VAD_base_e2e.py
+VAD_CKPT   ?= ckpts/VAD_base.pth
+
 export-plan-uniad:
-	$(COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c \
-	  "cd /workspace/UniAD && CUDA_VISIBLE_DEVICES=0 \
-	   DUMP_PLAN=/workspace/UniAD/work_dirs/plan.npz \
-	   ./tools/uniad_dist_eval.sh projects/configs/stage2_e2e/base_e2e.py \
-	     ckpts/uniad_base_e2e.pth 1"
-	cp /mnt/data/work_dirs/uniad/plan.npz $(PLANS)/uniad_plan.npz
+	mkdir -p $(PLANS) $(CONTROL)
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d uniad2
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c \
+	  "cd /workspace/UniAD && mkdir -p work_dirs && \
+	   CUDA_VISIBLE_DEVICES=0 ./tools/uniad_dist_eval.sh $(UNIAD_PLAN_CFG) $(UNIAD_PLAN_CKPT) 1 \
+	     --out work_dirs/uniad_results.pkl && \
+	   python tools_cosim/extract_plan.py --in work_dirs/uniad_results.pkl --out work_dirs/uniad_plan.npz"
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp uniad2:/workspace/UniAD/work_dirs/uniad_plan.npz $(PLANS)/uniad_plan.npz
+	@echo "✓ $(PLANS)/uniad_plan.npz"
 
 export-plan-vad:
-	$(SD_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
-	  "cd /workspace/VAD && CUDA_VISIBLE_DEVICES=0 \
-	   DUMP_PLAN=/workspace/VAD/work_dirs/plan.npz \
-	   python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) --launcher none --eval bbox"
-	cp /mnt/data/work_dirs/vad/plan.npz $(PLANS)/vad_plan.npz
+	mkdir -p $(PLANS) $(CONTROL)
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d vad
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
+	  "cd /workspace/VAD && mkdir -p work_dirs && \
+	   CUDA_VISIBLE_DEVICES=0 python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) \
+	     --launcher none --eval bbox --tmpdir tmp --out work_dirs/vad_results.pkl && \
+	   python tools_cosim/extract_plan.py --in work_dirs/vad_results.pkl --out work_dirs/vad_plan.npz"
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp vad:/workspace/VAD/work_dirs/vad_plan.npz $(PLANS)/vad_plan.npz
+	@echo "✓ $(PLANS)/vad_plan.npz"
 
 # ---- 協調実行(plans/ を acados に通して control/ に制御トレース) --------
 cosim-uniad: acados-gen

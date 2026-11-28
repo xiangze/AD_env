@@ -94,7 +94,8 @@ docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu20.04 nvidia-smi
 ```dotenv
 HOST_DATA_ROOT=/mnt/data
 HOST_CKPT_DIR=/mnt/ckpts
-UNIAD_GPUS=0
+# GPU はサービスごとに GPU_* で割り当てる(既定 0)。一覧は make gpu-layout
+GPU_UNIAD2=0
 ```
 
 ---

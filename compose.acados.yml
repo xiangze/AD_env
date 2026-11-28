@@ -25,5 +25,10 @@ services:
         source: /mnt/data/cosim/control
         target: /out
         bind: { create_host_path: true }
+      # rollout_tracking.py など(計画を追従器で走らせる。SparseDriveV2 の PDM 再採点用)
+      - type: bind
+        source: ./tools_cosim
+        target: /workspace/tools_cosim
+        read_only: true
     working_dir: /workspace/mpc
     command: sleep infinity

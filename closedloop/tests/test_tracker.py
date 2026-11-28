@@ -1,0 +1,180 @@
+"""Unit / kinematic closed-loop tests for closedloop/team_code/trajectory_tracker.py (no CARLA, no GPU).
+
+    # in the container (make b2d-test), or on the host:
+    PYTHONPATH=closedloop/team_code:Bench2DriveZoo/team_code AD_CONTROL_ROOT=$PWD \
+        python -m pytest -q closedloop/tests
+"""
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+os.environ.setdefault("AD_CONTROL_ROOT", REPO)
+for p in (os.path.join(REPO, "closedloop", "team_code"), os.path.join(REPO, "Bench2DriveZoo", "team_code")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import trajectory_tracker as tt  # noqa: E402
+from pid_controller import PIDController  # noqa: E402
+
+GAIN = 0.36848336
+L_EFF = 1.327
+TRACKERS = ["lqr", "simple"]  # acados needs the WITH_ACADOS=1 image
+
+
+def arc_waypoints(v, curvature, n=6, dt=0.5):
+    """Ego-frame plan on a circular arc. B2D frame: x right, y forward. curvature>0 = turn right."""
+    s = v * dt * np.arange(1, n + 1)
+    if abs(curvature) < 1e-9:
+        return np.stack([np.zeros(n), s], axis=1)
+    r = 1.0 / curvature
+    th = s / r
+    return np.stack([r * (1 - np.cos(th)), r * np.sin(th)], axis=1)
+
+
+def test_pid_mode_is_identical_to_upstream():
+    wp = arc_waypoints(6.0, 0.02)
+    target = np.array([1.0, 20.0])
+    ref = PIDController()
+    tr = tt.TrajectoryTracker(controller="pid")
+    for speed in (0.0, 3.0, 6.0, 9.0):
+        a = ref.control_pid(wp, np.float64(speed), target)
+        b = tr.control_pid(wp, np.float64(speed), target)
+        assert a[0] == b[0] and a[1] == b[1] and a[2] == b[2]
+
+
+def test_frame_conversion():
+    m = tt.b2d_to_mpc(np.array([[1.0, 5.0]]))  # 1 m right, 5 m ahead
+    np.testing.assert_allclose(m, [[5.0, -1.0]])
+
+
+@pytest.mark.parametrize("controller", TRACKERS)
+def test_steer_sign(controller):
+    target = np.array([0.0, 20.0])
+    for curv, sign in ((0.0, 0), (0.03, +1), (-0.03, -1)):
+        tr = tt.TrajectoryTracker(controller=controller, steer_rate_max=0)
+        steer, thr, brk, meta = tr.control_pid(arc_waypoints(6.0, curv), np.float64(6.0), target)
+        assert meta["tracker_mode"] == controller, meta
+        if sign == 0:
+            assert abs(steer) < 0.05
+        else:
+            assert np.sign(steer) == sign, (curv, steer)
+
+
+@pytest.mark.parametrize("controller", TRACKERS)
+def test_low_speed_falls_back_to_pid(controller):
+    tr = tt.TrajectoryTracker(controller=controller)
+    *_, meta = tr.control_pid(arc_waypoints(0.2, 0.0), np.float64(0.2), np.array([0.0, 10.0]))
+    assert meta["tracker_mode"] == "pid_lowspeed"
+
+
+def test_solver_exception_falls_back(monkeypatch):
+    tr = tt.TrajectoryTracker(controller="lqr")
+
+    def boom(*a, **k):
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(tr, "_solve", boom)
+    steer, *_, meta = tr.control_pid(arc_waypoints(6.0, 0.02), np.float64(6.0), np.array([0.0, 20.0]))
+    assert meta["tracker_mode"] == "pid_fallback" and "synthetic" in meta["tracker_error"]
+    assert steer == meta["steer_pid"]
+
+
+@pytest.mark.parametrize("n_wp", [6, 8])
+def test_reference_grid(n_wp):
+    ref, tf = tt.plan_to_reference(arc_waypoints(5.0, 0.0, n=n_wp), 20, 0.5, 5.0)
+    assert ref.shape == (21, 4) and math.isclose(tf, 0.5 * n_wp)
+    np.testing.assert_allclose(ref[1:, 3], 5.0, atol=1e-6)
+
+
+@pytest.mark.parametrize("controller", ["pid"] + TRACKERS)
+def test_closed_loop_kinematic_arc(controller):
+    """Drive a kinematic bicycle (same calibrated gain/wheelbase) along a R=40 m right curve.
+    The planner always outputs the ideal arc relative to the current pose; the tracker has to
+    keep the cross-track error small (checks frame, sign and gain consistency end to end)."""
+    R, v, dt = 40.0, 6.0, 0.05
+    tr = tt.TrajectoryTracker(controller=controller)
+    # world frame: X forward at start, Y left; circle centre at (0, -R) -> right turn
+    x, y, yaw = 0.0, 0.0, 0.0
+    errs = []
+    for _ in range(400):  # 20 s
+        # ideal path points ahead, expressed in the ego B2D frame
+        phi0 = math.atan2(x, y + R)  # angle around the centre (0 at the start point)
+        pts = []
+        for k in range(1, 7):
+            phi = phi0 + v * 0.5 * k / R
+            px, py = R * math.sin(phi), -R + R * math.cos(phi)
+            dx, dy = px - x, py - y
+            fwd = dx * math.cos(yaw) + dy * math.sin(yaw)
+            left = -dx * math.sin(yaw) + dy * math.cos(yaw)
+            pts.append([-left, fwd])
+        steer, *_ = tr.control_pid(np.array(pts), np.float64(v), np.array(pts[-1]))
+        delta = -GAIN * steer  # CARLA +right -> wheel angle +left
+        x += v * math.cos(yaw) * dt
+        y += v * math.sin(yaw) * dt
+        yaw += v / L_EFF * math.tan(delta) * dt
+        errs.append(abs(math.hypot(x, y + R) - R))
+    assert max(errs[100:]) < 1.0, (controller, max(errs[100:]))
+
+
+# ---------------------------------------------------------------- ADAgentMixin (no CARLA / model)
+class _FakeUpstreamAgent:
+    """Mimics the parts of UniadAgent/VadAgent the mixin touches."""
+
+    def setup(self, path_to_conf_file):
+        self.pidcontroller = PIDController()
+        self.step = -1
+        self.metric_info = {}
+        self.pid_metadata = None
+        self.save_path = None
+        self.upstream_saved = 0
+        self.destroyed = False
+
+    def save(self, tick_data):
+        self.upstream_saved += 1
+
+    def destroy(self):
+        self.destroyed = True
+
+
+def test_agent_mixin_light_save(tmp_path, monkeypatch):
+    import json
+    import pathlib
+    from ad_agent_base import ADAgentMixin
+
+    class Agent(ADAgentMixin, _FakeUpstreamAgent):
+        pass
+
+    monkeypatch.setenv("B2D_CONTROLLER", "lqr")
+    monkeypatch.setenv("B2D_METRIC_FLUSH_STEPS", "50")
+    ag = Agent()
+    ag.setup("cfg.py+ckpt.pth+route_save_name")
+    assert isinstance(ag.pidcontroller, tt.TrajectoryTracker) and ag.pidcontroller.controller == "lqr"
+    ag.save_path = pathlib.Path(tmp_path)
+    for s in range(0, 121):
+        ag.step = s
+        ag.metric_info[s] = {"location": [s, 0, 0]}
+        ag.pid_metadata = {"step": s}
+        ag.save({"imgs": None})
+    assert ag.upstream_saved == 0                      # no PNGs
+    assert len(list((tmp_path / "meta").glob("*.json"))) == 13   # every 10 steps: 0..120
+    assert len(json.load(open(tmp_path / "metric_info.json"))) == 101   # last flush at step 100
+    ag.destroy()
+    assert ag.destroyed and len(json.load(open(tmp_path / "metric_info.json"))) == 121
+
+
+def test_agent_mixin_save_images_passthrough(monkeypatch):
+    from ad_agent_base import ADAgentMixin
+
+    class Agent(ADAgentMixin, _FakeUpstreamAgent):
+        pass
+
+    monkeypatch.setenv("B2D_SAVE_IMAGES", "1")
+    ag = Agent()
+    ag.setup("x")
+    ag.save({})
+    assert ag.upstream_saved == 1

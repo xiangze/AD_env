@@ -20,12 +20,14 @@ UniAD / VAD / SparseDrive(v1, V2)/ Hydra-NeXt を、1台のワークステーシ
 | VAD | nuScenes | open-loop | nuScenes | 3.8 / 11.1 / 1.9.1 | 1.4.0(wheel) | Dockerfile.vad |
 | SparseDrive v1 | nuScenes | open-loop | nuScenes | 3.8 / 11.6 / 1.13.0 | 1.7.1(wheel) | Dockerfile.sparsedrive |
 | SparseDriveV2 | NAVSIM | PDMS/EPDMS | OpenScene + nuplan maps | 3.9(conda) / 11.8 / 2.0.1+cu118 | なし(独自 deformable_aggregation ops) | Dockerfile.sparsedrivev2 |
-| Hydra-NeXt | CARLA | closed-loop | Bench2Drive(CARLA 0.9.15) | 3.8 / 11.8 / 2.0.1 | bundled | Dockerfile.closedloop |
+| UniAD / VAD (B2D 版) | CARLA | closed-loop | CARLA 0.9.15(データ不要) | 3.8(conda) / 11.8 / 2.0.1 | Bench2DriveZoo 統合版(in-place build) | Dockerfile.b2dzoo |
+| Hydra-NeXt | CARLA | closed-loop | CARLA 0.9.15(データ不要) | 3.8(conda) / 11.8 / 2.0.1 | Hydra-NeXt 同梱(in-place build) | Dockerfile.b2dzoo(旧 Dockerfile.closedloop) |
 
 - **nuScenes トラック**(UniAD/VAD/SparseDrive v1): `/mnt/data/nuscenes` を ro 共用。
 - **NAVSIM トラック**(SparseDriveV2): OpenScene(navsim_logs/sensor_blobs)+ nuplan maps。
   nuScenes とは別データ。WorldEngine AlgEngine と同系統。
-- **CARLA トラック**(Hydra-NeXt): CARLA サーバ + Bench2Drive。nuScenes も NAVSIM も使わない。
+- **CARLA トラック**(UniAD/VAD の B2D 版, Hydra-NeXt): Bench2Drive 評価器 + CARLA 0.9.15。nuScenes も NAVSIM も使わない。
+  詳細は `README_b2dzoo.md`(`make b2d-*`)。
 
 ---
 
@@ -215,3 +217,16 @@ TEAM_AGENT=hydra_next_agent.py TEAM_CONFIG=<eval_cfg>+<ckpt> ALGO=hydranext \
   リネームして保存(`make sv2-weights`)。
 - データ・重みは通常 ro マウント。`make sv2-data` / `make sv2-weights` だけ `SV2_DATA_MODE=rw` /
   `SV2_CKPT_MODE=rw` の使い捨てコンテナで書き込む。
+
+---
+
+## 9. CARLA トラック(Bench2DriveZoo ベース)固有の注意
+
+- Bench2DriveZoo と Hydra-NeXt はどちらも `mmcv` / `adzoo` という同名パッケージを持つ。pip install せず、
+  `build_ext --inplace` + サービスごとの `ZOO_ROOT`/`PYTHONPATH` で切り替える(`b2d-zoo` / `b2d-hydranext`)。
+- 上流 setup.py は `torch.cuda.is_available()` のときしか CUDA 拡張をビルドしない。ビルド時に
+  `FORCE_CUDA=1` を見るパッチを当てる(当てないと CPU 版が黙って入る)。
+- Bench2Drive の評価器は自分で CarlaUE4.sh を起動する。既存の carla-server + `CARLA_HOST` は使われない。
+  UE4 は root で起動しないので非 root ユーザで動かし、Vulkan ICD のため `NVIDIA_DRIVER_CAPABILITIES=all` にする。
+- 公式の `run_evaluation*.sh` は `CARLA_ROOT=YOUR_CARLA_PATH` と 8 GPU 分割がハードコードされているため、
+  `docker/b2dzoo/tools/run_closedloop.sh`(1 GPU、クラッシュ時は RESUME で再起動)を使う。

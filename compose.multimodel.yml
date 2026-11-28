@@ -68,7 +68,7 @@ services:
     container_name: sparsedrive
     runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=${SPARSE_GPUS:-0}
+      - NVIDIA_VISIBLE_DEVICES=${GPU_SPARSEDRIVE:-${SPARSE_GPUS:-0}}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
     shm_size: "16g"
     volumes:
@@ -85,11 +85,16 @@ services:
         target: /workspace/SparseDrive/ckpts
         read_only: true
         bind: { create_host_path: true }
+      # 協調シミュレーション: 推論結果 pkl → plan npz の変換スクリプト(export-plan-sparsedrive)
+      - type: bind
+        source: ./tools_cosim
+        target: /workspace/SparseDrive/tools_cosim
+        read_only: true
     ipc: host
     deploy:
       resources:
         reservations:
-          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+          devices: [{ driver: nvidia, device_ids: ["${GPU_SPARSEDRIVE:-${SPARSE_GPUS:-0}}"], capabilities: [gpu] }]
     working_dir: /workspace/SparseDrive
     command: sleep infinity
 
@@ -99,14 +104,14 @@ services:
     container_name: carla-server
     runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=${CL_GPUS:-0}
+      - NVIDIA_VISIBLE_DEVICES=${GPU_LEGACY_CL:-${CL_GPUS:-0}}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
     command: ./CarlaUE4.sh -RenderOffScreen -nosound -carla-rpc-port=2000
     ports: ["2000-2002:2000-2002"]
     deploy:
       resources:
         reservations:
-          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+          devices: [{ driver: nvidia, device_ids: ["${GPU_LEGACY_CL:-${CL_GPUS:-0}}"], capabilities: [gpu] }]
 
   # ---- Hydra-NeXt クライアント(閉ループエージェント) --------------------
   hydranext:
@@ -121,7 +126,7 @@ services:
     container_name: hydranext
     runtime: nvidia
     environment:
-      - NVIDIA_VISIBLE_DEVICES=${CL_GPUS:-0}
+      - NVIDIA_VISIBLE_DEVICES=${GPU_LEGACY_CL:-${CL_GPUS:-0}}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
       - CARLA_ROOT=/workspace/carla
       - CARLA_HOST=carla-server         # RPC 先(compose ネットワーク内名前解決)
@@ -139,6 +144,6 @@ services:
     deploy:
       resources:
         reservations:
-          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+          devices: [{ driver: nvidia, device_ids: ["${GPU_LEGACY_CL:-${CL_GPUS:-0}}"], capabilities: [gpu] }]
     working_dir: /workspace/Hydra-NeXt
     command: sleep infinity

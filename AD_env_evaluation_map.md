@@ -1,6 +1,6 @@
 # AD_env 評価環境マップ
 
-> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3）／ 2026-11-20 時点
+> 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正 + SparseDrive/V2 協調シミュレーション + 複数 GPU 割り当て）／ 2026-11-26 時点
 > 出典: `docker-compose.yml`, `compose.*.yml`, `Makefile`, `Makefile.*`
 
 E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、開ループと閉ループの両方で評価するための 5 系統のコンテナ構成。
@@ -8,7 +8,9 @@ E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、�
 
 - `data/` = `${HOST_DATA_ROOT}`（既定 `/mnt/data`）
 - `ckpts/` = `${HOST_CKPT_DIR}`（既定 `/mnt/ckpts`）
-- GPU は 1 枚（RTX 3080 Ti）を全コンテナで共有する。重い評価は系統ごとに順番に回す。
+- GPU はサービスごとに `.env` の `GPU_*` 変数で割り当てる（既定はすべて GPU 0 = 1 枚を共有）。
+  GPU を使う評価・学習ターゲットは、開始前に `gpu-check` が「同じ GPU を使う他コンテナの計算」と空きメモリを確認する（`make gpu-status` で状況表示）。
+  GPU が複数あれば系統ごとに分けられる（6 章）。
 
 ---
 
@@ -37,7 +39,7 @@ flowchart LR
   %% ---------- E2E × 制御 ----------
   subgraph COSIM["E2E × 制御（開ループ・オフライン）<br/>+ compose.acados.yml"]
     plans[("data/cosim/plans/*_plan.npz")]
-    acados["acados<br/>Dockerfile.acados<br/>run_cosim.py --controller acados | lqr"]
+    acados["acados<br/>Dockerfile.acados<br/>run_cosim.py（replay）<br/>rollout_tracking.py（計画を走らせる）<br/>--controller acados | lqr"]
     control[("data/cosim/control/*.csv")]
   end
 
@@ -69,9 +71,12 @@ flowchart LR
   D4 --> CARLA
   D5 --> WE
 
-  uniad2 -- "make export-plan-uniad" --> plans
-  vad -- "make export-plan-vad" --> plans
+  uniad2 -- "make export-plan-uniad（--out pkl → extract_plan.py）" --> plans
+  vad -- "make export-plan-vad（--out pkl → extract_plan.py）" --> plans
+  sparsedrive -- "make export-plan-sparsedrive" --> plans
+  sv2 -- "make export-plan-sv2（navsim_cosim.py export）" --> plans
   plans --> acados --> control
+  control -. "make score-sv2-tracked（追従後軌跡を PDMS で再採点）" .-> sv2
 
   b2dhn -. "CARLA_EXTERNAL=1（任意）" .-> b2dcarla
   b2dzoo -. "CARLA_EXTERNAL=1（任意）" .-> b2dcarla
@@ -137,8 +142,9 @@ flowchart LR
 | E2E × 制御 | + `compose.acados.yml` | `Makefile.acados`, `Makefile.acados.lqr-additions.mk` | acados | `Dockerfile.acados` → acados-mpc |
 | NAVSIM | + `compose.sparsedrivev2.yml` | `Makefile.sparsedrivev2`（sv2-*） | sparsedrivev2 | `Dockerfile.sparsedrivev2` |
 | CARLA 閉ループ | + `compose.b2dzoo.yml` | `Makefile.b2dzoo`（b2d-*） | b2d-zoo, b2d-hydranext, b2d-carla\*, b2d-nusc\* | `Dockerfile.b2dzoo` → b2dzoo（4 サービス共通） |
+| GPU チェック | （compose なし・ホストで実行） | `Makefile.gpucheck`（gpu-check-*, gpu-status） | — | `scripts/gpu_precheck.py` |
 | WorldEngine | `docker-compose.yml` のみ | `Makefile` | algengine, simengine-head/worker, tensorboard | algengine / simengine |
-| 旧 CARLA | + `compose.multimodel.yml` | `Makefile`（eval-closedloop） | hydranext, carla-server | `Dockerfile.closedloop`, carlasim/carla |
+| 旧 CARLA | + `compose.multimodel.yml` | `Makefile`（eval-closedloop-legacy） | hydranext, carla-server | `Dockerfile.closedloop`, carlasim/carla |
 
 \* は profile 指定時だけ起動する（`external-carla`、`nuscenes`）。
 
@@ -159,10 +165,25 @@ flowchart LR
 ### E2E × 制御（開ループ協調: uniad2 / vad → acados）
 
 1. `make build-acados` — acados イメージ
-2. `make export-plan-uniad` — 計画軌道を plans/ へ書き出し（VAD は `export-plan-vad`）
+2. `make export-plan-uniad` — UniAD を `--out` 付きで評価し、`tools_cosim/extract_plan.py` で plans/uniad_plan.npz に変換（VAD は `export-plan-vad`）
 3. `make acados-gen` — OCP ソルバ生成（初回のみ）
 4. `make cosim-uniad` — acados で追従（LQR は `cosim-uniad-lqr`）
 5. `make cosim-report` — solve 率・飽和率の要約（比較は `cosim-compare`）
+
+### E2E × 制御: SparseDrive / SparseDriveV2
+
+SparseDrive（nuScenes 開ループ）は UniAD/VAD と同じ手順。
+
+1. `make export-plan-sparsedrive` — SparseDrive を `--out` 付きで評価し、plans/sparsedrive_plan.npz に変換
+2. `make cosim-sparsedrive` — acados で追従（LQR は `cosim-sparsedrive-lqr`）
+
+SparseDriveV2（NAVSIM v1。先に `make sv2-cache-test sv2-metric-v1`）は、計画を追従器で走らせた軌跡を PDM スコアにかけ直せる。
+
+1. `make export-plan-sv2` — `navsim_cosim.py export` で navtest の計画（8 点 × 0.5 s）を plans/sv2_plan.npz に保存
+2. `make cosim-sv2-lqr` — 1 フレーム目の制御入力の replay（acados は `cosim-sv2`、`--Tf 4.0`）
+3. `make rollout-sv2 CTRL=lqr` — 計画の 4 秒を制御周期 0.1 s で走らせ、軌跡を control/sv2_tracked_lqr.npz に
+4. `make score-sv2-tracked CTRL=lqr` — 計画と追従後軌跡を同じトークンで PDMS 採点し、差分を control/sv2_score_lqr.json に
+5. `make cosim-summary` — control/ の replay・rollout・PDMS を 1 つの表に（3〜4 は `make cosim-sv2-all CTRL=lqr` で通し）
 
 ### NAVSIM（sparsedrivev2）
 
@@ -188,21 +209,52 @@ flowchart LR
 2. `make train-rl` — AlgEngine で RL fine-tune
 3. `make rollout` — SimEngine で rollout
 4. `make eval-openloop` — AlgEngine の開ループ評価
-5. 閉ループ評価は名前の衝突で実行できない（注意点 1）
+5. `make eval-worldengine-closedloop` — SimEngine の閉ループ評価（`make eval-closedloop` は系統の選び方を表示するだけ）
 
 ---
 
-## 5. 現ブランチで動かない・つながっていない箇所
+## 5. 以前の不具合と対応
 
-Makefile と compose を読んで見つけたもの（実行はしていない）。
+96e9fa3 時点で見つかった不具合と、その対応。
 
-1. **`eval-closedloop` と `eval-vad` が Makefile 内で 2 回定義されている**
-   make は後の定義を使う（`overriding recipe` 警告）。`make eval-closedloop` は WorldEngine の閉ループ評価ではなく旧 Hydra-NeXt 構成（hydranext + carla-server）を起動し、WorldEngine 版は実行できない。WorldEngine 版を `eval-worldengine-closedloop` などに改名し、Hydra-NeXt は `make b2d-eval ALGO=hydranext` に寄せるとよい。
-2. **`Dockerfile.acados` が存在しないファイルを COPY している**
-   `uniad_vad_acados_mpc.py` がリポジトリに無いため `make build-acados` が失敗し、acados 版も LQR 版も `cosim-*` が全部止まる（`acados-gen` もこのモジュールを import する）。
-3. **`export-plan-vad` が未定義の変数 `SD_COMPOSE` を使っている**
-   `SD_COMPOSE` は include されていない `Makefile.sparsedrive` にしか無いので空に展開され、コマンドが `--env-file …` から始まって失敗する。
-4. **計画軌道の書き出しがまだつながっていない**
-   UniAD / VAD には `DUMP_PLAN` フックが入っていない（Makefile.acados のコメント通り）。また cp 元の `/mnt/data/work_dirs/uniad/plan.npz` と `/mnt/data/work_dirs/vad/plan.npz` は、uniad2 の work_dirs（名前付きボリューム）、vad の work_dirs（`./work_dirs/vad`）のどちらとも一致しない。
-5. **GPU は 1 枚を全コンテナで共有している**
-   CARLA 閉ループでは CARLA（2〜4 GB）とモデルが同じ GPU に載る。他の系統のコンテナで推論中は避け、まず UniAD-Tiny と dev10 で確かめる。
+| # | 不具合 | 対応 |
+|---|---|---|
+| 1 | `eval-closedloop` と `eval-vad` が Makefile 内で 2 回定義され、後の定義が使われていた（WorldEngine の閉ループ評価が実行できなかった） | WorldEngine 版を `eval-worldengine-closedloop`、旧 Hydra-NeXt 版を `eval-closedloop-legacy`、base compose の VAD 版を `eval-vad-base` に改名。`eval-closedloop` は系統の選び方を表示して終了する |
+| 2 | `Dockerfile.acados` が存在しない `uniad_vad_acados_mpc.py` を COPY していた | master 59a39be で追加済み（withb2dzoo に取り込み） |
+| 3 | `export-plan-vad` が未定義の `SD_COMPOSE` を使っていた | `PLAN_COMPOSE`（`docker-compose.yml + compose.multimodel.yml`）に変更 |
+| 4 | 計画軌道の書き出し（`DUMP_PLAN` フック）が無く、cp 元パスもマウント先と不一致 | 上流コードは変えず `tools/test.py --out` の pkl を `tools_cosim/extract_plan.py` で npz に変換。取り出しは `docker compose cp` で、work_dirs のマウント方式に依存しない |
+| 5 | GPU 1 枚を全コンテナで共有していて、別系統の評価と重なると OOM や大幅な低速化が起きる | 1 枚の場合: `scripts/gpu_precheck.py` + `Makefile.gpucheck` が、GPU を使うターゲットの前に、同じ GPU での他コンテナの計算・自コンテナに残ったプロセス・空きメモリ（既定 4000 MiB、CARLA 閉ループは 8000 MiB）を確認して止める（`GPU_CHECK_FORCE=1` で警告のみ、`GPU_CHECK=0` で無効）。複数枚の場合: `GPU_*` 変数で系統ごとに別の GPU を割り当てられる（6 章） |
+
+`extract_plan.py` は UniAD/VAD の LiDAR 座標系 [x 右, y 前] を run_cosim.py の [前, 左] に変換し、
+先頭に現在位置 (0,0) を足す（`--Tf 3.0` で 0.5 s 間隔の 6 点に正しく対応させるため）。
+
+---
+
+## 6. 複数 GPU の割り当て
+
+各サービスの GPU は `.env` の変数で決まる。値はホストの GPU 番号（`nvidia-smi` の index）で、カンマ区切りで複数枚、`all` で全部。
+compose は同じ値を `NVIDIA_VISIBLE_DEVICES` と deploy の `device_ids` の両方に入れるので、コンテナには割り当てた GPU だけが 0 番から振り直されて見える。
+
+| 変数 | サービス | 旧変数（新変数が空のとき使う） |
+|---|---|---|
+| `GPU_UNIAD2` | uniad2 | （`UNIAD_GPUS` は廃止） |
+| `GPU_VAD` | vad | `VAD_GPUS` |
+| `GPU_SPARSEDRIVE` | sparsedrive | `SPARSE_GPUS` |
+| `GPU_SPARSEDRIVEV2` | sparsedrivev2 | `SPARSEV2_GPUS` |
+| `GPU_B2D` | b2d-zoo, b2d-hydranext, b2d-carla, b2d-nusc | `B2D_GPUS` |
+| `GPU_ALGENGINE` | algengine | （`ALGE_GPUS` は廃止） |
+| `GPU_SIMENGINE` | simengine-head / worker（Ray の GPU 数は `RAY_NUM_GPUS`） | （`SIME_GPUS` は廃止） |
+| `GPU_LEGACY_CL` | hydranext, carla-server（旧構成） | `CL_GPUS` |
+
+```bash
+make gpu-layout                      # いまの割り当てを表示し、存在しない GPU 番号を NG にする
+make gpu-layout-suggest GPUS_N=2     # GPU 2 枚向けの GPU_* の例（.env に貼る）
+make gpu-status                      # GPU ごとの空きメモリと、使っているコンテナ
+```
+
+- **2 枚の例**: CARLA 閉ループと NAVSIM を GPU 0、nuScenes 開ループと WorldEngine を GPU 1 に分ける（`gpu-layout-suggest` の出力）。
+  別の GPU で動いている評価は `gpu-check` が止めないので、系統をまたいで並行に回せる。
+- **CARLA 閉ループで 2 枚使う**: `GPU_B2D=0,1` にして `make b2d-eval ALGO=vad MODEL_GPU=0 CARLA_GPU=1`。
+  モデル（CUDA）はコンテナ内 0 番、CARLA の描画（Vulkan）は 1 番に分かれる（`.env` の `B2D_MODEL_GPU` / `B2D_CARLA_GPU` でも指定できる）。
+- **学習を複数枚で**: `GPU_UNIAD2=0,1,2,3` のように割り当て、学習ターゲットのプロセス数（`N_GPUS` / `FT_GPUS`）もそろえる。
+- 以前の `UNIAD_GPUS` / `ALGE_GPUS` / `SIME_GPUS` はコンテナ内の `CUDA_VISIBLE_DEVICES` で、既定の `SIME_GPUS=4,5,6,7` は GPU 1 枚の環境では何も見えなかった。新変数に置き換えた。
