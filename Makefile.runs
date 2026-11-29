@@ -1,0 +1,117 @@
+# ============================================================================
+# Makefile.runs — runs/ 契約の運用ターゲット（check / smoke / run-b2d / runs-*）
+#   Makefile の末尾から -include される。単体: make -f Makefile.runs runs-help
+#   ホスト側で動く（Python 3.8+ 標準ライブラリのみ。docker/GPU 不要なのは check と smoke）
+#
+#   L0  make check        ツール群の単体テスト + 構文チェック            CPU  数秒
+#   L0  make smoke        fixture で ingest→validate→compare→report     CPU  数秒
+#   L1  make smoke-gpu    1 ルートの CARLA 閉ループ → runs/ 取り込み    GPU  10〜20 分
+#   L2  make run-b2d      dev10（既定）の閉ループ → runs/ → compare      GPU  1〜2 時間
+#       make run-b2d-matrix ALGOS="uniad_tiny vad hydranext" CONTROLLERS="pid lqr"
+# ============================================================================
+PY        ?= python3
+RUNS_ROOT ?= runs
+export RUNS_ROOT
+
+# 既定は最新の run（RUN=runs/<id> で上書き）
+RUN ?= $(shell $(PY) -m tools.runs.runlib latest --root $(RUNS_ROOT) 2>/dev/null)
+
+# Makefile.b2dzoo と同じ既定値（単体実行用。include 時は向こうの値が使われる）
+ALGO        ?= uniad_tiny
+CONTROLLER  ?= pid
+ROUTES      ?= dev10
+ALGOS       ?= uniad_tiny vad hydranext
+CONTROLLERS ?= pid lqr
+B2D_DATA_ROOT ?= $(or $(HOST_DATA_ROOT),/mnt/data)
+B2D_CKPT_ROOT ?= $(or $(HOST_CKPT_DIR),/mnt/ckpts)
+
+# run_closedloop.sh の TAG 既定値と同じ規則: <algo>_<controller>_<dev10|b2d220|xml名>
+RUN_TAG = $(or $(TAG),$(ALGO)_$(CONTROLLER)_$(if $(filter 220,$(ROUTES)),b2d220,$(basename $(notdir $(ROUTES)))))
+B2D_CKPT_FILE = $(B2D_CKPT_ROOT)/$(if $(filter hydranext,$(ALGO)),hydranext/hydra_next.pth,b2dzoo/$(patsubst vad,vad_b2d_base,$(ALGO))$(if $(filter vad,$(ALGO)),,_b2d).pth)
+SMOKE_ROUTES  = $(B2D_DATA_ROOT)/b2d_eval/_routes/smoke1.xml
+
+.PHONY: runs-help check smoke video-eval-demo smoke-gpu run-b2d run-b2d-matrix runs-ingest-b2d runs-validate \
+        runs-compare runs-report runs-table runs-promote runs-latest
+
+runs-help:
+	@echo "=== runs/ (評価 1 回 = 1 ディレクトリ) ==="
+	@echo "  make check | smoke | video-eval-demo       L0 (CPU)"
+	@echo "  make smoke-gpu ALGO=uniad_tiny             L1 (GPU, 1 route)"
+	@echo "  make run-b2d ALGO=vad CONTROLLER=lqr [ROUTES=dev10|220]"
+	@echo "  make run-b2d-matrix ALGOS=\"...\" CONTROLLERS=\"...\""
+	@echo "  make runs-compare|runs-report|runs-promote [RUN=runs/<id>]   (既定: 最新の run)"
+	@echo "  make runs-table | runs-latest | runs-validate"
+
+# ---- L0 ---------------------------------------------------------------------
+check:
+	$(PY) -m unittest discover -s tests/runs -t .
+	$(PY) -m unittest discover -s tests/video_eval -t .      # skipped automatically if numpy is missing
+	$(PY) -m compileall -q tools/runs video_eval closedloop/team_code e2e_mpc_bridge
+
+smoke:
+	@set -e; tmp=$$(mktemp -d -t adenv_smoke_XXXX); \
+	run=$$($(PY) -m tools.runs.ingest_b2d --eval-dir tests/runs/fixtures/uniad_tiny_lqr_dev10 \
+	        --runs-root $$tmp/runs | tail -1); \
+	$(PY) -m tools.runs.runlib validate $$run; \
+	$(PY) -m tools.runs.compare $$run --baselines-dir $$tmp/baselines --promote; \
+	$(PY) -m tools.runs.compare $$run --baselines-dir $$tmp/baselines --quiet; \
+	$(PY) -m tools.runs.report $$run >/dev/null; \
+	echo "smoke OK: $$run/report.html"
+
+# 長時間動画の失敗抽出（合成データで S5〜S7 と runs/ 連携を一通り動かす。CPU, numpy）
+video-eval-demo:
+	@set -e; d=$$(mktemp -d -t adenv_video_XXXX); \
+	$(PY) -m video_eval.synth $$d >/dev/null; \
+	run=$$($(PY) -m video_eval.pipeline --benchmark video/synthetic --planner oracle_noisy \
+	        --slam-tum $$d/slam.tum --speed-csv $$d/speed.csv --plans $$d/plans.jsonl --runs-root $$d/runs | tail -1); \
+	$(PY) -m tools.runs.report $$run >/dev/null; \
+	echo "video-eval-demo OK: $$run/report.html"; cat $$run/artifacts/candidates.json | head -40
+
+# ---- L1 / L2: Bench2Drive 閉ループ → runs/ ----------------------------------
+# 評価の終了コードと compare の終了コードを両方返す（評価失敗を優先）
+run-b2d:
+	@set +e; \
+	$(MAKE) --no-print-directory b2d-eval ALGO=$(ALGO) CONTROLLER=$(CONTROLLER) ROUTES=$(ROUTES) TAG=$(RUN_TAG); ec=$$?; \
+	run=$$($(PY) -m tools.runs.ingest_b2d --eval-dir $(B2D_DATA_ROOT)/b2d_eval/$(RUN_TAG) --exit-code $$ec \
+	        --planner $(ALGO) --controller $(CONTROLLER) --image b2dzoo:latest --ckpt $(B2D_CKPT_FILE) | tail -1); \
+	[ -n "$$run" ] && [ -d "$$run" ] || { echo "ingest failed (eval exit $$ec)"; exit 2; }; \
+	$(PY) -m tools.runs.compare $$run --allow-missing-baseline; cmp=$$?; \
+	$(PY) -m tools.runs.report $$run >/dev/null; \
+	echo "RUN=$$run  eval_exit=$$ec  compare_exit=$$cmp"; \
+	[ $$ec -eq 0 ] || exit $$ec; exit $$cmp
+
+run-b2d-matrix:
+	@fail=0; for a in $(ALGOS); do for c in $(CONTROLLERS); do \
+	  echo "######## $$a / $$c / $(ROUTES)"; \
+	  $(MAKE) --no-print-directory run-b2d ALGO=$$a CONTROLLER=$$c ROUTES=$(ROUTES) TAG= || fail=1; \
+	done; done; \
+	$(MAKE) --no-print-directory runs-table; exit $$fail
+
+smoke-gpu:
+	$(PY) -m tools.runs.route_subset Bench2Drive/leaderboard/data/drivetransformer_bench2drive_dev10.xml \
+	  $(SMOKE_ROUTES) --n 1
+	$(MAKE) --no-print-directory run-b2d ALGO=$(ALGO) CONTROLLER=$(CONTROLLER) \
+	  ROUTES=/workspace/eval/_routes/smoke1.xml TAG=smoke_$(ALGO)_$(CONTROLLER)
+
+runs-ingest-b2d:
+	$(PY) -m tools.runs.ingest_b2d --eval-dir $(B2D_DATA_ROOT)/b2d_eval/$(RUN_TAG)
+
+# ---- 共通 ---------------------------------------------------------------------
+runs-validate:
+	$(PY) -m tools.runs.runlib validate $(if $(RUN),$(RUN),$(wildcard $(RUNS_ROOT)/*/))
+
+runs-compare:
+	$(PY) -m tools.runs.compare $(RUN)
+
+runs-report:
+	$(PY) -m tools.runs.report $(RUN)
+
+runs-table:
+	@$(PY) -m tools.runs.compare --table $(sort $(dir $(wildcard $(RUNS_ROOT)/*/manifest.json)))
+
+runs-promote:
+	$(PY) -m tools.runs.compare $(RUN) --promote
+	@echo "git add runs/baselines/ してコミットすること"
+
+runs-latest:
+	@echo $(RUN)

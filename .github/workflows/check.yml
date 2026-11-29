@@ -1,0 +1,27 @@
+# L0: runs/ 契約とトラッカ以外の軽いチェック（GPU・CARLA・submodule 不要）
+# L1 以降（GPU）は self-hosted runner か Cloud Build で別ワークフローにする（docs: AGENTS.md 第 4 節）
+name: check
+on:
+  pull_request:
+  push:
+    branches: [master, main, withb2dzoo]
+jobs:
+  l0:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.8", "3.11"]   # b2dzoo コンテナは 3.8、ホストは新しめを想定
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false        # 上流 submodule は数 GB。L0 には不要
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: numpy (video_eval)
+        run: pip install "numpy<2.1"
+      - name: make check
+        run: make -f Makefile.runs check
+      - name: make smoke
+        run: make -f Makefile.runs smoke video-eval-demo

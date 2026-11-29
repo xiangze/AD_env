@@ -1,0 +1,12 @@
+{"_checkpoint": {"records": [
+ {"route_id": "RouteScenario_1711_rep0", "save_name": "RouteScenario_1711_rep0_11_29_01_30_00", "status": "Completed",
+  "infractions": {"collisions_layout": [], "collisions_pedestrian": [], "collisions_vehicle": ["Agent collided against object with type=vehicle.tesla.model3 and id=1234 at (x=10.0, y=-3.2, z=0.0)"],
+                  "red_light": [], "stop_infraction": [], "outside_route_lanes": [], "min_speed_infractions": ["Average speed is 61% of the surrounding traffic's one"],
+                  "yield_emergency_vehicle_infractions": [], "scenario_timeouts": [], "route_dev": [], "vehicle_blocked": [], "route_timeout": []},
+  "scores": {"score_route": 100.0, "score_penalty": 0.6, "score_composed": 60.0}, "meta": {"route_length": 350.0}},
+ {"route_id": "RouteScenario_2273_rep0", "save_name": "RouteScenario_2273_rep0_11_29_01_40_00", "status": "Failed - Agent got blocked",
+  "infractions": {"collisions_layout": ["Agent collided against object with type=static.prop.trafficcone at (x=1.0, y=2.0, z=0.0)"], "collisions_pedestrian": [], "collisions_vehicle": [],
+                  "red_light": ["Agent ran a red light 4521 at (x=5.0, y=6.0, z=0.0)"], "stop_infraction": [], "outside_route_lanes": [], "min_speed_infractions": [],
+                  "yield_emergency_vehicle_infractions": [], "scenario_timeouts": [], "route_dev": [], "vehicle_blocked": ["Agent got blocked at (x=7.0, y=8.0, z=0.0)"], "route_timeout": []},
+  "scores": {"score_route": 35.0, "score_penalty": 0.455, "score_composed": 15.9}, "meta": {"route_length": 420.0}}
+]}}

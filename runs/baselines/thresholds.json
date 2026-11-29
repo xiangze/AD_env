@@ -1,0 +1,30 @@
+{
+  "_comment": "Regression tolerances. A metric regresses if it is worse than the baseline by more than max(abs_tol, rel_tol*|baseline|). direction: higher|lower is better. required: missing in the run => compare exits 2. CARLA dev10 is noisy (10 routes): keep driving_score/success_rate tolerances loose there and gate on b2d220 for real decisions.",
+  "metrics": {},
+  "by_mode": {
+    "closed_loop": {
+      "driving_score":      {"direction": "higher", "abs_tol": 3.0,  "rel_tol": 0.05, "required": true},
+      "success_rate":       {"direction": "higher", "abs_tol": 10.0, "rel_tol": 0.0,  "required": true},
+      "driving_efficiency": {"direction": "higher", "abs_tol": 5.0,  "rel_tol": 0.05},
+      "driving_smoothness": {"direction": "higher", "abs_tol": 0.0,  "rel_tol": 0.10},
+      "collisions":         {"direction": "lower",  "abs_tol": 1,    "rel_tol": 0.10},
+      "red_light":          {"direction": "lower",  "abs_tol": 1,    "rel_tol": 0.10},
+      "off_lane":           {"direction": "lower",  "abs_tol": 1,    "rel_tol": 0.10}
+    },
+    "open_loop": {
+      "l2_avg":  {"direction": "lower",  "abs_tol": 0.02, "rel_tol": 0.0, "required": true},
+      "col_avg": {"direction": "lower",  "abs_tol": 0.03, "rel_tol": 0.0},
+      "pdms":    {"direction": "higher", "abs_tol": 0.5,  "rel_tol": 0.0}
+    },
+    "video": {
+      "plan_jitter_mean":      {"direction": "lower",  "abs_tol": 0.0, "rel_tol": 0.10},
+      "ego_deviation_l2_mean": {"direction": "lower",  "abs_tol": 0.0, "rel_tol": 0.10},
+      "n_failures":            {"direction": "lower",  "abs_tol": 2,   "rel_tol": 0.10},
+      "infer_fps":             {"direction": "higher", "abs_tol": 0.0, "rel_tol": 0.10}
+    },
+    "sim": {
+      "success_rate": {"direction": "higher", "abs_tol": 2.0, "rel_tol": 0.0, "required": true},
+      "pdms":         {"direction": "higher", "abs_tol": 0.5, "rel_tol": 0.0}
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# Run directories are local results (can be large). Only the contract docs and baselines are tracked.
+/*
+!/.gitignore
+!/README.md
+!/baselines/
