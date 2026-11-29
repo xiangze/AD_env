@@ -9,8 +9,12 @@
 #   L2  make run-b2d      dev10（既定）の閉ループ → runs/ → compare      GPU  1〜2 時間
 #       make run-b2d-matrix ALGOS="uniad_tiny vad hydranext" CONTROLLERS="pid lqr"
 # ============================================================================
-PY        ?= python3
+# numpy が要る video_eval 用。.venv があれば自動で使う（python3 -m venv .venv && .venv/bin/pip install numpy）
+PY        ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 RUNS_ROOT ?= runs
+NUMPY_HINT = numpy が見つかりません ($(PY)). 次のどれかで入れてください: \
+  python3 -m venv .venv && .venv/bin/pip install numpy   (以後 make が .venv を自動で使う) / \
+  pip install --user numpy / sudo apt install python3-numpy
 export RUNS_ROOT
 
 # 既定は最新の run（RUN=runs/<id> で上書き）
@@ -45,7 +49,8 @@ runs-help:
 # ---- L0 ---------------------------------------------------------------------
 check:
 	$(PY) -m unittest discover -s tests/runs -t .
-	$(PY) -m unittest discover -s tests/video_eval -t .      # skipped automatically if numpy is missing
+	@$(PY) -c "import numpy" 2>/dev/null || echo "WARNING: video_eval のテストは numpy がないためスキップされます。$(NUMPY_HINT)"
+	$(PY) -m unittest discover -s tests/video_eval -t .
 	$(PY) -m compileall -q tools/runs video_eval closedloop/team_code e2e_mpc_bridge
 
 smoke:
@@ -60,6 +65,7 @@ smoke:
 
 # 長時間動画の失敗抽出（合成データで S5〜S7 と runs/ 連携を一通り動かす。CPU, numpy）
 video-eval-demo:
+	@$(PY) -c "import numpy" 2>/dev/null || { echo "ERROR: $(NUMPY_HINT)"; exit 2; }
 	@set -e; d=$$(mktemp -d -t adenv_video_XXXX); \
 	$(PY) -m video_eval.synth $$d >/dev/null; \
 	run=$$($(PY) -m video_eval.pipeline --benchmark video/synthetic --planner oracle_noisy \
