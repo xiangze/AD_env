@@ -72,6 +72,20 @@ _pkl_version() {  # $1=service  $2=pkl path (container 相対)
     2>/dev/null | tr -d '\r' || echo "unknown"
 }
 
+# 旧配置からのコピー(既にあるファイルは上書きしない)
+#   以前の docker-compose.yml は UniAD の data/infos に ./data/uniad_infos/infos と $DATA_ROOT/infos を
+#   二重にマウントしていたため、pkl がそのどちらかに置かれていることがある。
+_adopt_legacy() {  # $1=コピー先ディレクトリ  $2...=候補ファイル
+  local dst="$1"; shift
+  local f
+  for f in "$@"; do
+    if [ -f "$f" ] && [ ! -e "$dst/$(basename "$f")" ]; then
+      log "旧配置から移行: $f -> $dst/"
+      cp "$f" "$dst/"
+    fi
+  done
+}
+
 # ---------------------------------------------------------------------------
 # UniAD 用 info(motion anchor 込み)
 #   出力: $DATA_ROOT/infos/uniad/  →  container: /workspace/UniAD/data/infos
@@ -79,6 +93,8 @@ _pkl_version() {  # $1=service  $2=pkl path (container 相対)
 prepare_uniad() {
   local out="$DATA_ROOT/infos/uniad" others="$DATA_ROOT/others"
   mkdir -p "$out" "$others"
+  _adopt_legacy "$out" "$DATA_ROOT"/infos/nuscenes_infos_temporal_*.pkl ./data/uniad_infos/infos/nuscenes_infos_temporal_*.pkl
+  _adopt_legacy "$others" ./data/uniad_infos/others/motion_anchor_infos_mode6.pkl
 
   if [ -f "$others/motion_anchor_infos_mode6.pkl" ]; then
     skip "uniad motion anchor present"
@@ -105,12 +121,14 @@ print('uniad:',d['metadata']['version'],len(d['infos']))"
 
 # ---------------------------------------------------------------------------
 # VAD 用 info(vad_ 接頭辞。VAD 独自コンバータで生成)
-#   出力: $DATA_ROOT/infos/vad/  →  container: /workspace/VAD/data/nuscenes 直下
-#   NOTE: VAD は pkl を data/nuscenes 直下に置く流儀。compose のマウントに合わせる。
+#   出力: $DATA_ROOT/infos/vad/  →  container: /workspace/VAD/data/infos
+#   NOTE: VAD の config は data/nuscenes 直下の pkl を読むので、評価では Makefile の VAD_TEST_OPTS
+#         (--cfg-options data.test.ann_file=data/infos/...)で読み先を data/infos に変える。
 # ---------------------------------------------------------------------------
 prepare_vad() {
   local out="$DATA_ROOT/infos/vad"
   mkdir -p "$out"
+  _adopt_legacy "$out" "$DATA_ROOT"/infos/vad_nuscenes_infos_temporal_*.pkl "$DATA_ROOT"/nuscenes/vad_nuscenes_infos_temporal_*.pkl
 
   if [ -f "$out/vad_nuscenes_infos_temporal_val.pkl" ] && \
      [ "$(_pkl_version vad data/infos/vad_nuscenes_infos_temporal_val.pkl)" = "$VERSION" ]; then

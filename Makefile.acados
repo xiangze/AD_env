@@ -43,24 +43,29 @@ UNIAD_PLAN_CKPT ?= ckpts/uniad_base_e2e.pth
 VAD_CONFIG ?= projects/configs/VAD/VAD_base_e2e.py
 VAD_CKPT   ?= ckpts/VAD_base.pth
 
-export-plan-uniad:
+# 推論が失敗しても uniad_dist_eval.sh は tee のため終了コード 0 を返すので、結果 pkl の有無で判定する
+RESULT_CHECK = test -s $(1) || { echo '[export-plan] 推論結果 $(1) がありません。上の評価ログのエラーを確認してください'; exit 1; }
+
+export-plan-uniad: prep-uniad
 	mkdir -p $(PLANS) $(CONTROL)
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d uniad2
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c \
-	  "cd /workspace/UniAD && mkdir -p work_dirs && \
+	  "cd /workspace/UniAD && mkdir -p work_dirs && rm -f work_dirs/uniad_results.pkl && \
 	   CUDA_VISIBLE_DEVICES=0 ./tools/uniad_dist_eval.sh $(UNIAD_PLAN_CFG) $(UNIAD_PLAN_CKPT) 1 \
 	     --out work_dirs/uniad_results.pkl && \
+	   $(call RESULT_CHECK,work_dirs/uniad_results.pkl) && \
 	   python tools_cosim/extract_plan.py --in work_dirs/uniad_results.pkl --out work_dirs/uniad_plan.npz"
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp uniad2:/workspace/UniAD/work_dirs/uniad_plan.npz $(PLANS)/uniad_plan.npz
 	@echo "✓ $(PLANS)/uniad_plan.npz"
 
-export-plan-vad:
+export-plan-vad: prep-vad
 	mkdir -p $(PLANS) $(CONTROL)
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d vad
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
-	  "cd /workspace/VAD && mkdir -p work_dirs && \
+	  "cd /workspace/VAD && mkdir -p work_dirs && rm -f work_dirs/vad_results.pkl && \
 	   CUDA_VISIBLE_DEVICES=0 python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) \
-	     --launcher none --eval bbox --tmpdir tmp --out work_dirs/vad_results.pkl && \
+	     --launcher none --eval bbox --tmpdir tmp --out work_dirs/vad_results.pkl $(VAD_TEST_OPTS) && \
+	   $(call RESULT_CHECK,work_dirs/vad_results.pkl) && \
 	   python tools_cosim/extract_plan.py --in work_dirs/vad_results.pkl --out work_dirs/vad_plan.npz"
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp vad:/workspace/VAD/work_dirs/vad_plan.npz $(PLANS)/vad_plan.npz
 	@echo "✓ $(PLANS)/vad_plan.npz"

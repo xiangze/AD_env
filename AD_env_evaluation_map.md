@@ -230,6 +230,20 @@ SparseDriveV2（NAVSIM v1。先に `make sv2-cache-test sv2-metric-v1`）は、�
 
 ---
 
+## 5.1 nuScenes 開ループの info の置き場所
+
+info（pkl）は `make prep-<model>`（`prepare_data.sh`）がモデル別に作り、評価・計画書き出しは全部同じ場所を読む。
+
+| モデル | ホスト | コンテナ |
+|---|---|---|
+| UniAD | `data/infos/uniad/`（+ `data/others/` に motion anchor） | `/workspace/UniAD/data/infos`, `data/others` |
+| VAD | `data/infos/vad/` | `/workspace/VAD/data/infos`（config の読み先は `VAD_TEST_OPTS` で変更） |
+| SparseDrive | `data/infos/sparsedrive/` | `/workspace/SparseDrive/data/infos` |
+
+以前は `docker-compose.yml` が UniAD の `data/infos` に `./data/uniad_infos/infos` と `/mnt/data/infos` を二重にマウントし、
+`prepare_data.sh` は compose.multimodel.yml なしで動いていたため、作った pkl と `export-plan-uniad` が読む場所が食い違っていた。
+`make prep-uniad` / `prep-vad` は旧配置（`data/infos/*.pkl`、`./data/uniad_infos/`、`data/nuscenes/vad_*.pkl`）にある pkl を新しい場所にコピーする。
+
 ## 6. 複数 GPU の割り当て
 
 各サービスの GPU は `.env` の変数で決まる。値はホストの GPU 番号（`nvidia-smi` の index）で、カンマ区切りで複数枚、`all` で全部。

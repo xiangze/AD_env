@@ -399,7 +399,7 @@ prepare-vad-data:
 eval-vad-base:
 	$(COMPOSE) --env-file $(ENV_FILE) exec vad bash -c "cd /workspace/VAD && \
 	  CUDA_VISIBLE_DEVICES=0 python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) \
-	    --launcher none --eval bbox --tmpdir tmp"
+	    --launcher none --eval bbox --tmpdir tmp $(VAD_TEST_OPTS)"
 
 eval-vad-tiny:
 	$(COMPOSE) --env-file $(ENV_FILE) exec vad \
@@ -498,7 +498,14 @@ eval-all-compression:
 
 DATA_ROOT ?= /mnt/data
 CL_COMPOSE = $(COMPOSE) -f docker-compose.yml -f compose.multimodel.yml
-PREP = DATA_ROOT=$(DATA_ROOT) ENV_FILE=$(ENV_FILE) COMPOSE="$(COMPOSE)" ./prepare_data.sh
+# prepare_data.sh も eval-* / export-plan-* と同じ compose(compose.multimodel.yml を重ねる)で動かし、
+# info を $(DATA_ROOT)/infos/<model>/ に作る。以前は base compose で動かしていたため、
+# 作った pkl と評価が読む場所が食い違っていた。
+PREP = DATA_ROOT=$(DATA_ROOT) ENV_FILE=$(ENV_FILE) COMPOSE="$(CL_COMPOSE)" ./prepare_data.sh
+# VAD の config は data/nuscenes 直下の vad_*.pkl を読む。info は data/infos(= $(DATA_ROOT)/infos/vad)
+# にあるので読み先を変える。地図アノテーション json もそこに書く(data/nuscenes は書き込まない)。
+VAD_TEST_OPTS ?= --cfg-options data.test.ann_file=data/infos/vad_nuscenes_infos_temporal_val.pkl \
+                 data.test.map_ann_file=data/infos/nuscenes_map_anns_val.json
 
 # ---- データ準備(生データは1回、info はモデル別) ------------------------
 prep-raw:          ; $(PREP) raw
@@ -508,8 +515,9 @@ prep-sparsedrive:  ; $(PREP) sparsedrive
 prep-all:          ; $(PREP) all
 
 # ---- UniAD open-loop(nuScenes / 1 GPU) ---------------------------------
-eval-uniad: prep-uniad up-uniad2
-	$(COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c \
+eval-uniad: prep-uniad
+	$(CL_COMPOSE) --env-file $(ENV_FILE) up -d uniad2
+	$(CL_COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c \
 	  "cd /workspace/UniAD && ./tools/uniad_dist_eval.sh \
 	   projects/configs/stage2_e2e/base_e2e.py ckpts/uniad_base_e2e.pth 1"
 
@@ -520,7 +528,7 @@ eval-vad: prep-vad
 	$(CL_COMPOSE) --env-file $(ENV_FILE) up -d vad
 	$(CL_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
 	  "cd /workspace/VAD && CUDA_VISIBLE_DEVICES=0 \
-	   python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) --launcher none --eval bbox --tmpdir tmp"
+	   python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) --launcher none --eval bbox --tmpdir tmp $(VAD_TEST_OPTS)"
 
 # ---- SparseDrive open-loop ---------------------------------------------
 SPARSE_CONFIG ?= projects/configs/sparsedrive_small_stage2.py
@@ -607,10 +615,7 @@ cosim-lqr: cosim-venv
 cosim-venv-clean:
 	rm -rf $(COSIM_VENV)
 
-cosim-vad-lqr: up-acados
-	... exec acados python run_cosim.py --controller lqr \
-	    --plan /data/plans/vad_plan.npz \
-	    --out  /out/vad_control_trace_lqr.csv ...
+# cosim-vad-lqr は Makefile.acados.lqr-additions.mk にある(ここにあった「...」だけの定義が上書きしていた)
 # ---- Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt) ---------------
 -include Makefile.b2dzoo
 

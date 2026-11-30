@@ -71,10 +71,11 @@ services:
       - work_dirs:/workspace/UniAD/work_dirs
       - logs:/workspace/UniAD/logs
       - ./projects:/workspace/UniAD/projects_custom  # カスタムコード
-      - ./data/uniad_infos/infos:/workspace/UniAD/data/infos  #:ro
-      - ./data/uniad_infos/others:/workspace/UniAD/data/others #:ro
-      - /mnt/data/infos:/workspace/UniAD/data/infos
-      - /mnt/data/others:/workspace/UniAD/data/others
+      # info / anchor は prepare_data.sh(make prep-uniad)が作る場所。compose.multimodel.yml と同じ。
+      # 以前は ./data/uniad_infos と /mnt/data/infos を同じ場所に二重にマウントしていた
+      # (prep-uniad が旧配置の pkl を infos/uniad にコピーする)
+      - ${HOST_DATA_ROOT:-./data}/infos/uniad:/workspace/UniAD/data/infos
+      - ${HOST_DATA_ROOT:-./data}/others:/workspace/UniAD/data/others
       - ./tools_cosim:/workspace/UniAD/tools_cosim:ro
     environment:
       # GPU は NVIDIA_VISIBLE_DEVICES でコンテナ単位に割り当てる(ホストの番号。scripts/gpu_layout.py)
@@ -230,6 +231,8 @@ services:
         - ${HOST_CKPT_DIR:-./ckpts}/vad:/workspace/VAD/ckpts
         - ./work_dirs/vad:/workspace/VAD/work_dirs
         - ./tools_cosim:/workspace/VAD/tools_cosim:ro
+        # prepare_data.sh(make prep-vad)が作る vad_*.pkl。compose.multimodel.yml と同じ場所
+        - ${HOST_DATA_ROOT:-./data}/infos/vad:/workspace/VAD/data/infos
       ipc: host
       ulimits:
         memlock: -1
