@@ -85,7 +85,7 @@ def test_missing_waypoints_key(tmp_path):
         load_plan_npz(path)
 
 
-@pytest.mark.parametrize("script", ["run_cosim.py"])
+@pytest.mark.parametrize("script", ["src/control/run_cosim.py"])
 def test_run_cosim_rejects_invalid_plan(tmp_path, script):
     path = str(tmp_path / "bad.npz")
     w = _wps()
@@ -99,13 +99,13 @@ def test_run_cosim_rejects_invalid_plan(tmp_path, script):
 def test_rollout_rejects_plan_without_origin(tmp_path):
     path = str(tmp_path / "bad.npz")
     np.savez(path, waypoints=_wps() + 1.0)
-    r = subprocess.run([sys.executable, os.path.join(REPO, "tools_cosim", "rollout_tracking.py"), "--plan", path,
+    r = subprocess.run([sys.executable, os.path.join(REPO, "src", "tools_cosim", "rollout_tracking.py"), "--plan", path,
                         "--out", str(tmp_path / "o.npz")], capture_output=True, text=True, cwd=REPO)
     assert r.returncode != 0 and "must be the origin" in r.stderr
 
 
 def test_navsim_writer_output_validates(tmp_path):
-    sys.path.insert(0, os.path.join(REPO, "tools_cosim"))
+    sys.path.insert(0, os.path.join(REPO, "src", "tools_cosim"))
     from navsim_plan_io import load_plan_poses, poses_to_plan_npz
     poses = np.zeros((2, 8, 3))
     poses[:, :, 0] = np.arange(1, 9)

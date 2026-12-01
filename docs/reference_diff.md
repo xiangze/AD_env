@@ -8,10 +8,10 @@ B3 では各実装の現在の出力を golden として固定し（`tests/golde
 
 | 名前 | 場所 | 使われる場面 | 入力 | 時間軸 |
 |---|---|---|---|---|
-| acados_mpc | `uniad_vad_acados_mpc.plan_to_reference(wp, N, Tf, v)` | replay（`run_cosim.py --controller acados`） | X 前・Y 左、原点を含む点列 | 点列を `[0, Tf]` に等間隔で並べる |
-| lqr | `lqr_tracker.plan_to_reference(wp, N, Tf, v)` | replay（`run_cosim.py --controller lqr`） | 同上 | 同上 |
+| acados_mpc | `src/control/uniad_vad_acados_mpc.plan_to_reference(wp, N, Tf, v)` | replay（`run_cosim.py --controller acados`） | X 前・Y 左、原点を含む点列 | 点列を `[0, Tf]` に等間隔で並べる |
+| lqr | `src/control/lqr_tracker.plan_to_reference(wp, N, Tf, v)` | replay（`run_cosim.py --controller lqr`） | 同上 | 同上 |
 | b2d | `closedloop/team_code/trajectory_tracker.plan_to_reference(wp, n, wp_dt, v)` | CARLA 閉ループ（`TrajectoryTracker`） | B2D 座標（x 右・y 前）、原点を含まない | 原点を足し、`wp_dt × 点数` に並べる（Tf の引数は無い） |
-| rollout | `tools_cosim/rollout_tracking.reference(PlanCurve(pts, dt), t0, N, Tf, ψ)` | rollout（`rollout_tracking.py`。acados と LQR のどちらで走らせるときもこちらを使う） | X 前・Y 左、原点を含む点列 | 計画を時刻の関数として補間し、`t0` から `Tf` 先まで切り出す。終点より先は最後の区間の速度で外挿 |
+| rollout | `src/tools_cosim/rollout_tracking.reference(PlanCurve(pts, dt), t0, N, Tf, ψ)` | rollout（`rollout_tracking.py`。acados と LQR のどちらで走らせるときもこちらを使う） | X 前・Y 左、原点を含む点列 | 計画を時刻の関数として補間し、`t0` から `Tf` 先まで切り出す。終点より先は最後の区間の速度で外挿 |
 
 acados_mpc と lqr は、**参照軌道を作る関数 `plan_to_reference` だけ**が同じコード（lqr_tracker.py の docstring にも「acados 版と同一」とあるコピー）で、golden も全ケースで完全に一致する。**制御器そのものは別物**: acados は Tf 先までの参照全体を使い、入力の制約を最適化の中で守る非線形 MPC。LQR は参照の先頭で線形化した離散 Riccati のゲイン 1 本だけを使い、出た入力を後から切り詰める（A5 の rollout でも誤差が違う）。
 
@@ -129,7 +129,7 @@ B4 で 1 本化する参照軌道生成は、次の挙動にする。
 
 ### B4 での実装（2026-12-02）
 
-- 共通の実装は `adenv/control/reference.py` の `plan_reference`（と `PlanCurve`、`validate_plan`）。4 か所の関数は名前と引数を変えずにこれを呼ぶ。
+- 共通の実装は `src/adenv/control/reference.py` の `plan_reference`（と `PlanCurve`、`validate_plan`）。4 か所の関数は名前と引数を変えずにこれを呼ぶ。
 - `uniad_vad_acados_mpc.plan_to_reference` と `lqr_tracker.plan_to_reference` は、計画点の間隔 `dt_wp`（既定 0.5 s）を引数に足した。`run_cosim.py` には `--dt-wp` を足した。Tf は予測ホライズンとしてだけ使う。
 - NaN を含む計画は `ValueError`。CARLA の TrajectoryTracker では例外が PID への切り替えになる。`run_cosim.py` と `rollout_tracking.py` では実行が止まる。
 - B3 の golden は作り直していない。決定の影響を受けない組は B3 の golden と一致すること、影響を受ける組（下表）は違うことをテストで確かめている。共通関数そのものは `tests/golden/reference_unified.npz` で固定した。
@@ -149,7 +149,7 @@ B4 で 1 本化する参照軌道生成は、次の挙動にする。
 4. 計画より長い Tf: 引き伸ばす（acados_mpc / lqr）か、外挿する（rollout）か、Tf を受け付けない（b2d）か。
 5. NaN: 今はどれも NaN をそのまま広げる。入力の検証で弾くか（B5 の `plan.npz` 検証関数と関係する）。
 
-B4 で共通パッケージ `adenv/control` に 1 本化するときは、ここで決めた挙動に合わせる。決めた挙動と違う実装の golden は変わるので、
+B4 で共通パッケージ `src/adenv/control` に 1 本化するときは、ここで決めた挙動に合わせる。決めた挙動と違う実装の golden は変わるので、
 そのときは理由を書いて golden を作り直すことになる（AGENTS.md の約束により、エージェントは自分では作り直さない）。
 
 ## 再現

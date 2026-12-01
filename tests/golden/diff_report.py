@@ -11,6 +11,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, "..", "..", "src")))   # adenv
 
 from tests.golden.cases import make_cases  # noqa: E402
 from tests.golden.impls import IMPLS  # noqa: E402

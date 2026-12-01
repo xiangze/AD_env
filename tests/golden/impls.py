@@ -9,7 +9,7 @@ b2d has no Tf parameter and always uses dt * M.
     lqr         lqr_tracker.plan_to_reference(pts, N, Tf, v_now)
     b2d         closedloop/team_code/trajectory_tracker.plan_to_reference(
                     waypoints in the B2D frame [x right, y forward] without the origin, N, dt, v_now)
-    rollout     tools_cosim/rollout_tracking.reference(PlanCurve(pts, dt), t0=0, N, Tf, psi_now=0)
+    rollout     src/tools_cosim/rollout_tracking.reference(PlanCurve(pts, dt), t0=0, N, Tf, psi_now=0)
 
 All return (N+1, 4) [X, Y, psi, v]. Nothing in the implementations is modified.
 uniad_vad_acados_mpc imports casadi / acados_template at module level; when they are not
@@ -48,7 +48,8 @@ def _ensure_acados_importable():
 
 
 def _module(name):
-    _add_path(REPO)
+    _add_path(os.path.join(REPO, "src"))              # adenv
+    _add_path(os.path.join(REPO, "src", "control"))   # uniad_vad_acados_mpc, lqr_tracker
     if name == "acados_mpc":
         _ensure_acados_importable()
         return importlib.import_module("uniad_vad_acados_mpc")
@@ -62,7 +63,7 @@ def _module(name):
                 sys.path.append(p)
         return importlib.import_module("trajectory_tracker")
     if name == "rollout":
-        _add_path(os.path.join(REPO, "tools_cosim"))
+        _add_path(os.path.join(REPO, "src", "tools_cosim"))
         return importlib.import_module("rollout_tracking")
     raise ValueError(name)
 

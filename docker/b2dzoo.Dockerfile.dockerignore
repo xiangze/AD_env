@@ -1,0 +1,21 @@
+# BuildKit: build context for docker/b2dzoo.Dockerfile only
+*
+!docker/b2dzoo/
+!closedloop/
+!e2e_mpc_bridge/
+!src/control/lqr_tracker.py
+!src/adenv/
+!Bench2DriveZoo/
+!Hydra-NeXt/
+!Bench2Drive/
+# not needed at runtime (images, videos, analysis json)
+**/.git
+**/__pycache__
+Bench2DriveZoo/assets
+Bench2DriveZoo/analysis
+Hydra-NeXt/assets
+Hydra-NeXt/analysis
+Hydra-NeXt/.idea
+Bench2Drive/assets
+Bench2Drive/B2DVisualize
+closedloop/tests/.pytest_cache

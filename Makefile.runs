@@ -20,7 +20,7 @@ export RUNS_ROOT
 # 既定は最新の run（RUN=runs/<id> で上書き）
 RUN ?= $(shell $(PY) -m tools.runs.runlib latest --root $(RUNS_ROOT) 2>/dev/null)
 
-# Makefile.b2dzoo と同じ既定値（単体実行用。include 時は向こうの値が使われる）
+# make/b2dzoo.mk と同じ既定値（単体実行用。include 時は向こうの値が使われる）
 ALGO        ?= uniad_tiny
 CONTROLLER  ?= pid
 ROUTES      ?= dev10

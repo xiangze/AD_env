@@ -229,7 +229,7 @@ def test_layout_suggest():
 
 
 # ---------------------------------------------------------------- compose と gpu_layout の一致
-COMPOSE_FILES = ["docker-compose.yml", "compose.multimodel.yml", "compose.sparsedrivev2.yml", "compose.b2dzoo.yml"]
+COMPOSE_FILES = ["compose/docker-compose.yml", "compose/multimodel.yml", "compose/sparsedrivev2.yml", "compose/b2dzoo.yml"]
 
 
 @pytest.mark.skipif(not shutil.which("docker"), reason="docker compose が無い")

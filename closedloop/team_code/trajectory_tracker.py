@@ -46,11 +46,15 @@ import numpy as np
 from pid_controller import PID, PIDController
 
 _AD_CONTROL_ROOT = os.environ.get("AD_CONTROL_ROOT", "/workspace/ad_control")
-for _p in (_AD_CONTROL_ROOT, os.path.join(_AD_CONTROL_ROOT, "e2e_mpc_bridge", "mpc")):
+# In the repository (host tests) lqr_tracker.py is in src/control and adenv in src/adenv;
+# in the b2dzoo container both are under AD_CONTROL_ROOT (missing directories are skipped).
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+for _p in (_AD_CONTROL_ROOT, os.path.join(_AD_CONTROL_ROOT, "e2e_mpc_bridge", "mpc"),
+           os.path.join(_REPO, "src", "control"), os.path.join(_REPO, "src")):
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.append(_p)
 
-from adenv.control import plan_reference  # noqa: E402  (adenv/ is under AD_CONTROL_ROOT)
+from adenv.control import plan_reference  # noqa: E402  (AD_CONTROL_ROOT/adenv or src/adenv)
 
 CONTROLLERS = ("pid", "lqr", "simple", "acados")
 LONGITUDINAL = ("pid", "model")

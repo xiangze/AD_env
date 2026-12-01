@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""
+rollout_tracking.py — 計画軌道を追従器で「実際に走らせた」軌道を作る(フレームごとの短い閉ループ)
+
+run_cosim.py は各フレームの最初の制御入力 [a, δ] だけを記録する(replay)。こちらは各フレームについて
+計画の全区間(既定 4 秒)を、追従器(LQR または acados NMPC)を制御周期 dt_ctrl ごとに解き直しながら
+運動学自転車モデルで走らせ、走った軌跡を計画と同じ時刻で取り出す。
+
+  入力  --plan  extract_plan.py / navsim_cosim.py export の npz
+                waypoints (T, M+1, 2) [前 x, 左 y] [m]、先頭が現在位置 (0,0)、間隔 --dt-wp
+                v (T,) 現在速度 [m/s](任意)、token (T,)(任意)
+  出力  --out   npz: token, poses_tracked (T, M, 3) [x, y, heading]、poses_plan (T, M, 3)、
+                     err_max / err_mean / err_final (T,) [m]、sat_delta / sat_accel (T,) [割合]、fails (T,)
+        --csv   トークンごとの要約
+
+NAVSIM(SparseDriveV2)では poses_tracked をそのまま Trajectory として PDM スコアにかけ直せる
+(navsim_cosim.py score)。nuScenes 系の plan に使えば、計画の追従誤差と入力飽和の統計になる。
+
+  python tools_cosim/rollout_tracking.py --plan /data/plans/sv2_plan.npz --controller lqr \\
+      --out /out/sv2_tracked_lqr.npz --csv /out/sv2_tracked_lqr.csv --wheelbase 3.089
+"""
+import argparse
+import csv
+import os
+import sys
+
+import numpy as np
+
+# acados / LQR のモジュール(uniad_vad_acados_mpc.py, lqr_tracker.py)と adenv の場所。
+# acados コンテナでは /workspace/mpc(adenv もその下)。リポジトリでは src/control と src(src/adenv)。
+_SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+for _p in (os.environ.get("MPC_DIR", "/workspace/mpc"), os.path.join(_SRC, "control"), _SRC):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from adenv.control import PlanCurve, plan_reference  # noqa: E402  (リポジトリのルート / /workspace/mpc にある)
+from adenv.plan_npz import load_plan_npz  # noqa: E402
+
+A_BOUNDS = (-4.0, 2.0)      # lqr_tracker / uniad_vad_acados_mpc と同じ
+DELTA_MAX = 0.6
+
+
+def _wrap(a):
+    return (a + np.pi) % (2 * np.pi) - np.pi
+
+
+def reference(curve, t0, N, Tf, psi_now, v_now=None):
+    """時刻 t0 から Tf 先までの参照 (N+1, 4) [X, Y, psi, v](adenv.control.plan_reference。全追従器で共通)。"""
+    return plan_reference(curve, None, N, Tf, v_now, t0=t0, psi_now=psi_now)
+
+
+def bicycle(x, u, L, dt, substeps=5):
+    X, Y, psi, v = x
+    a, delta = u
+    h = dt / substeps
+    for _ in range(substeps):
+        X += v * np.cos(psi) * h
+        Y += v * np.sin(psi) * h
+        psi += v / L * np.tan(delta) * h
+        v = max(0.0, v + a * h)
+    return np.array([X, Y, psi, v])
+
+
+def make_controller(name, N, Tf, L):
+    if name == "lqr":
+        from lqr_tracker import build_tracker, step
+        return build_tracker(N, Tf, L), step
+    if name == "acados":
+        from uniad_vad_acados_mpc import build_solver, step
+        return build_solver(N, Tf), step
+    raise ValueError(name)
+
+
+def rollout_one(pts, v0, ctrl, step_fn, *, dt_wp, dt_ctrl, N, Tf, L):
+    curve = PlanCurve(pts, dt_wp)
+    M = len(pts) - 1
+    horizon = M * dt_wp
+    x = np.array([0.0, 0.0, 0.0, float(v0)])
+    n_steps = int(round(horizon / dt_ctrl))
+    sample_every = int(round(dt_wp / dt_ctrl))
+    poses, fails, sat_d, sat_a = [], 0, 0, 0
+    for k in range(n_steps):
+        t = k * dt_ctrl
+        ref = reference(curve, t, N, Tf, x[2], v_now=x[3])
+        try:
+            u, status = step_fn(ctrl, x, ref, N)
+            u = np.asarray(u, dtype=np.float64)
+            if int(status) != 0:
+                fails += 1
+        except Exception:                                   # noqa: BLE001  ソルバ例外は「失敗 + 入力 0」
+            u, fails = np.zeros(2), fails + 1
+        u = np.array([np.clip(u[0], *A_BOUNDS), np.clip(u[1], -DELTA_MAX, DELTA_MAX)])
+        sat_d += abs(u[1]) >= 0.99 * DELTA_MAX
+        sat_a += u[0] <= 0.99 * A_BOUNDS[0] or u[0] >= 0.99 * A_BOUNDS[1]
+        x = bicycle(x, u, L, dt_ctrl)
+        if (k + 1) % sample_every == 0:
+            poses.append([x[0], x[1], _wrap(x[2])])
+    tracked = np.asarray(poses[:M])
+    t_s = np.arange(1, M + 1) * dt_wp
+    plan_xy = curve.pos(t_s)
+    plan = np.column_stack([plan_xy, _wrap(curve.heading_at(t_s))])
+    err = np.hypot(*(tracked[:, :2] - plan_xy).T)
+    return tracked, plan, err, fails / n_steps, sat_d / n_steps, sat_a / n_steps
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--plan", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--csv", default=None)
+    ap.add_argument("--controller", choices=["lqr", "acados"], default="lqr")
+    ap.add_argument("--dt-wp", type=float, default=None,
+                    help="計画点の間隔 [s]。省略時は plan.npz の dt_wp、それも無ければ 0.5")
+    ap.add_argument("--dt-ctrl", type=float, default=0.1, help="制御周期 [s]")
+    ap.add_argument("--N", type=int, default=20, help="追従器の予測ステップ数")
+    ap.add_argument("--Tf", type=float, default=2.0, help="追従器の予測時間 [s](計画長とは別)")
+    ap.add_argument("--wheelbase", type=float, default=2.9, help="[m] nuPlan/NAVSIM の自車は 3.089")
+    ap.add_argument("--limit", type=int, default=0, help="先頭から何フレームだけ処理するか(0 = 全部)")
+    a = ap.parse_args(argv)
+
+    # docs/plan_npz_spec.md に従って検証する(先頭が原点でない・NaN などは ValueError)
+    p = load_plan_npz(a.plan)
+    if a.dt_wp is None:
+        a.dt_wp = p["dt_wp"]   # plan.npz に無ければ 0.5
+    wps = p["waypoints"]
+    T = len(wps) if a.limit <= 0 else min(a.limit, len(wps))
+    v_all = p["v"] if p["v"] is not None else np.full(len(wps), np.nan)
+    tokens = p["token"] if p["token"] is not None else np.asarray([str(i) for i in range(len(wps))])
+
+    ctrl, step_fn = make_controller(a.controller, a.N, a.Tf, a.wheelbase)
+    res = {k: [] for k in ("tracked", "plan", "err_max", "err_mean", "err_final", "fails", "sat_delta", "sat_accel")}
+    for i in range(T):
+        v0 = v_all[i] if np.isfinite(v_all[i]) else np.linalg.norm(wps[i, 1]) / a.dt_wp
+        tr, pl, err, fr, sd, sa = rollout_one(wps[i], v0, ctrl, step_fn, dt_wp=a.dt_wp, dt_ctrl=a.dt_ctrl,
+                                              N=a.N, Tf=a.Tf, L=a.wheelbase)
+        for k, val in zip(res, (tr, pl, err.max(), err.mean(), err[-1], fr, sd, sa)):
+            res[k].append(val)
+        if (i + 1) % 500 == 0:
+            print(f"  {i + 1}/{T}", flush=True)
+
+    np.savez(a.out, token=tokens[:T], poses_tracked=np.stack(res["tracked"]), poses_plan=np.stack(res["plan"]),
+             **{k: np.asarray(v) for k, v in res.items() if k not in ("tracked", "plan")},
+             controller=a.controller, wheelbase=a.wheelbase, dt_wp=a.dt_wp)
+    if a.csv:
+        with open(a.csv, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["token", "err_max_m", "err_mean_m", "err_final_m", "fail_rate", "sat_delta", "sat_accel"])
+            for i in range(T):
+                w.writerow([tokens[i]] + [f"{res[k][i]:.4f}" for k in
+                                          ("err_max", "err_mean", "err_final", "fails", "sat_delta", "sat_accel")])
+    em = np.asarray(res["err_max"])
+    print(f"done [{a.controller}] {T} frames: err_max mean {em.mean():.3f} m / p95 {np.percentile(em, 95):.3f} m, "
+          f"fail {np.mean(res['fails']):.3%}, delta sat {np.mean(res['sat_delta']):.3%} -> {a.out}")
+
+
+if __name__ == "__main__":
+    main()

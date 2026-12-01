@@ -18,14 +18,15 @@
         rollout extract-rare tensorboard \
         down clean
 
-COMPOSE   = docker compose
+# compose ファイルは compose/ にあるので --project-directory . が要る(相対パスをリポジトリのルート基準にする)
+COMPOSE   = docker compose --project-directory . -f compose/docker-compose.yml
 ENV_FILE  = .env
 BASE_TAG  = uniad-worldengine-base:latest
 DATA_ROOT ?= /mnt/data
 
 # preare nuscenes mini dataset for eval-uniad-openloop-mini
 prepare-mini:
-	DATA_ROOT=$(DATA_ROOT) ENV_FILE=$(ENV_FILE) COMPOSE="$(COMPOSE)" ./prepare_mini_data.sh
+	DATA_ROOT=$(DATA_ROOT) ENV_FILE=$(ENV_FILE) COMPOSE="$(COMPOSE)" scripts/prepare_mini_data.sh
 
 # ダウンロードだけ手動 → あとは prepare-mini → eval-uniad-openloop の2手
 eval-mini: prepare-mini up-uniad2 eval-uniad-openloop
@@ -65,10 +66,10 @@ help:
 	@echo "  (GPU を使う評価・学習ターゲットは自動でチェック。GPU_CHECK=0 で無効、GPU_CHECK_FORCE=1 で警告のみ)"
 	@echo ""
 	@echo "【Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt)】"
-	@echo "  make b2d-help         b2d-* ターゲット一覧 (Makefile.b2dzoo)"
+	@echo "  make b2d-help         b2d-* ターゲット一覧 (make/b2dzoo.mk)"
 	@echo ""
 	@echo "【SparseDriveV2 / NAVSIM】"
-	@echo "  make sv2-help         SparseDriveV2 用ターゲット一覧 (Makefile.sparsedrivev2)"
+	@echo "  make sv2-help         SparseDriveV2 用ターゲット一覧 (make/sparsedrivev2.mk)"
 	@echo ""
 	@echo "【クリーンアップ】"
 	@echo "  make down             全コンテナ停止"
@@ -81,32 +82,32 @@ help:
 # ① ベースイメージ (他の全イメージが依存するため必ず最初に実行)
 build-base:
 	docker build \
-	    -f Dockerfile.base \
+	    -f docker/base.Dockerfile \
 	    -t $(BASE_TAG) \
 	    .
 	@echo "✓ base image built: $(BASE_TAG)"
 
 #build-worldengine-base:
-#	docker build -f Dockerfile.base -t uniad-worldengine-base:latest .
+#	docker build -f docker/base.Dockerfile -t uniad-worldengine-base:latest .
 
 # ② UniAD 事前学習 (build-base が完了してから実行)
 build-uniad2: build-base
 	docker build \
-	    -f Dockerfile.uniad2 \
+	    -f docker/uniad2.Dockerfile \
 	    -t uniad2:latest \
 	    .
 
 # ③ AlgEngine RL (build-base が完了してから実行)
 build-algengine: build-base
 	docker build \
-	    -f Dockerfile.algengine \
+	    -f docker/algengine.Dockerfile \
 	    -t algengine:latest \
 	    .
 
 # ④ SimEngine 3DGS (build-base が完了してから実行)
 build-simengine: build-base
 	docker build \
-	    -f Dockerfile.simengine \
+	    -f docker/simengine.Dockerfile \
 	    -t simengine:latest \
 	    .
 
@@ -242,11 +243,11 @@ clean:
 # ────────────────────────────────────────────────────────────
 build-mmcv-ops-uniad2:
 	$(COMPOSE) --env-file $(ENV_FILE) exec uniad2 \
-	    build_mmcv_ops.sh
+	    scripts/build_mmcv_ops.sh
 
 build-mmcv-ops-algengine:
 	$(COMPOSE) --env-file $(ENV_FILE) exec algengine \
-	    build_mmcv_ops.sh
+	    scripts/build_mmcv_ops.sh
 
 build-mmcv-ops-all: build-mmcv-ops-uniad2 build-mmcv-ops-algengine
 	@echo "✓ mmcv CUDA ops built in all containers."
@@ -372,7 +373,7 @@ gcp-rl:
 # ────────────────────────────────────────────────────────────
 # VAD (Vectorized Autonomous Driving)
 # 注意: UniAD とは独立した Python 3.8 / CUDA 11.1 / torch 1.9 環境
-# Dockerfile.vad は Dockerfile.base に依存しない (独自 FROM)
+# docker/vad.Dockerfile は docker/base.Dockerfile に依存しない (独自 FROM)
 # ────────────────────────────────────────────────────────────
 VAD_CONFIG ?= projects/configs/VAD/VAD_base_stage_2.py
 VAD_CKPT   ?= ckpts/VAD_base.pth
@@ -381,7 +382,7 @@ VAD_CONFIG ?= projects/configs/VAD/VAD_base_e2e.py   # ls projects/configs/VAD/ 
 VAD_CKPT   ?= ckpts/VAD_base.pth
 
 build-vad:
-	docker build -f Dockerfile.vad -t vad:latest .
+	docker build -f docker/vad.Dockerfile -t vad:latest .
 	@echo "✓ VAD image built: vad:latest"
 # VAD コンテナ起動
 up-vad:
@@ -395,7 +396,7 @@ prepare-vad-data:
 	    --extra-tag vad_nuscenes --version v1.0-trainval --canbus ./data"
 
 # 評価は単一 GPU・非分散(VAD 公式の指定)
-# base compose のまま・prep なしで回す版。標準は後段の eval-vad(compose.multimodel.yml + prep-vad)
+# base compose のまま・prep なしで回す版。標準は後段の eval-vad(compose/multimodel.yml + prep-vad)
 eval-vad-base:
 	$(COMPOSE) --env-file $(ENV_FILE) exec vad bash -c "cd /workspace/VAD && \
 	  CUDA_VISIBLE_DEVICES=0 python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) \
@@ -497,11 +498,11 @@ eval-all-compression:
 
 
 DATA_ROOT ?= /mnt/data
-CL_COMPOSE = $(COMPOSE) -f docker-compose.yml -f compose.multimodel.yml
-# prepare_data.sh も eval-* / export-plan-* と同じ compose(compose.multimodel.yml を重ねる)で動かし、
+CL_COMPOSE = $(COMPOSE) -f compose/multimodel.yml
+# scripts/prepare_data.sh も eval-* / export-plan-* と同じ compose(compose/multimodel.yml を重ねる)で動かし、
 # info を $(DATA_ROOT)/infos/<model>/ に作る。以前は base compose で動かしていたため、
 # 作った pkl と評価が読む場所が食い違っていた。
-PREP = DATA_ROOT=$(DATA_ROOT) ENV_FILE=$(ENV_FILE) COMPOSE="$(CL_COMPOSE)" ./prepare_data.sh
+PREP = DATA_ROOT=$(DATA_ROOT) ENV_FILE=$(ENV_FILE) COMPOSE="$(CL_COMPOSE)" scripts/prepare_data.sh
 # VAD の config は data/nuscenes 直下の vad_*.pkl を読む。info は data/infos(= $(DATA_ROOT)/infos/vad)
 # にあるので読み先を変える。地図アノテーション json もそこに書く(data/nuscenes は書き込まない)。
 VAD_TEST_OPTS ?= --cfg-options data.test.ann_file=data/infos/vad_nuscenes_infos_temporal_val.pkl \
@@ -555,17 +556,17 @@ eval-closedloop:
 	@exit 2
 
 # ---- SparseDriveV2 (NAVSIM トラック) --------------------------------------
--include Makefile.sparsedrivev2
-include Makefile.acados
-include Makefile.acados.lqr-additions.mk
+-include make/sparsedrivev2.mk
+include make/acados.mk
+include make/acados-lqr.mk
 
 #### E2E controller cosim
-# SparseDrive / SparseDriveV2 の協調シミュレーション(Makefile.acados・Makefile.sparsedrivev2 の変数を使う)
-include Makefile.cosim.sparsedrive
+# SparseDrive / SparseDriveV2 の協調シミュレーション(make/acados.mk・make/sparsedrivev2.mk の変数を使う)
+include make/cosim-sparsedrive.mk
 
 COSIM_VENV ?= .venv_cosim
 COSIM_PY    = $(COSIM_VENV)/bin/python
-COSIM_REQ  ?= requirements-cosim.txt
+COSIM_REQ  ?= requirements/requirements-cosim.txt
 N  ?= 20
 TF ?= 3.0
 WB ?= 2.9
@@ -589,15 +590,15 @@ cosim-smoke: cosim-venv
 PLAN ?= /mnt/data/cosim/plans/uniad_plan.npz
 OUT  ?= /tmp/trace_lqr.csv
 cosim-lqr: cosim-venv
-	$(COSIM_PY) run_cosim.py --controller lqr --plan $(PLAN) --out $(OUT) \
+	$(COSIM_PY) src/control/run_cosim.py --controller lqr --plan $(PLAN) --out $(OUT) \
 	  --N $(N) --Tf $(TF) --wheelbase $(WB)
  
 cosim-venv-clean:
 	rm -rf $(COSIM_VENV)
 
-# cosim-vad-lqr は Makefile.acados.lqr-additions.mk にある(ここにあった「...」だけの定義が上書きしていた)
+# cosim-vad-lqr は make/acados-lqr.mk にある(ここにあった「...」だけの定義が上書きしていた)
 # ---- Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt) ---------------
--include Makefile.b2dzoo
+-include make/b2dzoo.mk
 
 # ---- GPU 共有の事前チェック(GPU を使うターゲットに gpu-check-<svc> を挟む。最後に include)
-include Makefile.gpucheck
+include make/gpucheck.mk

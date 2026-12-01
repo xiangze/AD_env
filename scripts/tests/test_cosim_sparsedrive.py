@@ -1,8 +1,8 @@
 """SparseDrive / SparseDriveV2 協調シミュレーション用ツールのテスト(navsim・GPU 不要)
 
-  tools_cosim/rollout_tracking.py   計画を LQR で走らせた軌跡(scipy が要る)
-  tools_cosim/navsim_plan_io.py     NAVSIM Trajectory 形式 ⇄ plan npz、スコア差分の要約
-  tools_cosim/summarize_cosim.py    control/ の要約表
+  src/tools_cosim/rollout_tracking.py   計画を LQR で走らせた軌跡(scipy が要る)
+  src/tools_cosim/navsim_plan_io.py     NAVSIM Trajectory 形式 ⇄ plan npz、スコア差分の要約
+  src/tools_cosim/summarize_cosim.py    control/ の要約表
 
     python3 -m pytest -q scripts/tests
 """
@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-TOOLS = os.path.join(REPO, "tools_cosim")
+TOOLS = os.path.join(REPO, "src", "tools_cosim")
 sys.path.insert(0, TOOLS)
 import navsim_plan_io as io_  # noqa: E402
 
@@ -69,7 +69,7 @@ def run_rollout(tmp_path, plan, *extra):
     out, csv_ = tmp_path / "tracked.npz", tmp_path / "tracked.csv"
     r = subprocess.run([sys.executable, os.path.join(TOOLS, "rollout_tracking.py"), "--plan", str(plan),
                         "--out", str(out), "--csv", str(csv_), "--controller", "lqr", *extra],
-                       capture_output=True, text=True, env={**os.environ, "MPC_DIR": REPO})
+                       capture_output=True, text=True, env={**os.environ, "MPC_DIR": os.path.join(REPO, "src", "control")})
     assert r.returncode == 0, r.stderr + r.stdout
     return np.load(out, allow_pickle=True), list(csv.DictReader(open(csv_))), r.stdout
 
@@ -109,7 +109,7 @@ def test_rollout_rejects_plan_without_origin(tmp_path):
     np.savez(p, waypoints=np.ones((1, 7, 2)), v=np.ones(1), token=np.asarray(["x"]))
     r = subprocess.run([sys.executable, os.path.join(TOOLS, "rollout_tracking.py"), "--plan", str(p),
                         "--out", str(tmp_path / "o.npz")], capture_output=True, text=True,
-                       env={**os.environ, "MPC_DIR": REPO})
+                       env={**os.environ, "MPC_DIR": os.path.join(REPO, "src", "control")})
     assert r.returncode != 0 and "現在位置 (0,0)" in r.stderr
 
 

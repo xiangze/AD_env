@@ -1,0 +1,7 @@
+# docker/acados.Dockerfile が COPY するのは次のものだけ
+*
+!src/control/uniad_vad_acados_mpc.py
+!src/control/run_cosim.py
+!src/control/lqr_tracker.py
+!src/adenv/
+**/__pycache__

@@ -3,7 +3,7 @@
 E2E プランナ（UniAD / VAD / SparseDrive / SparseDriveV2）の将来軌道を、追従制御（replay・rollout）や
 NAVSIM の再採点に渡すためのファイル。1 ファイルに T フレーム分の計画が入る。
 
-検証関数は `adenv/plan_npz.py`（`validate_plan_arrays` / `load_plan_npz` / `save_plan_npz`）。
+検証関数は `src/adenv/plan_npz.py`（`validate_plan_arrays` / `load_plan_npz` / `save_plan_npz`）。
 書く側は `save_plan_npz`、読む側は `load_plan_npz` を使い、仕様に合わないファイルは `ValueError` で弾く。
 
 ## キー
@@ -38,16 +38,17 @@ NAVSIM の再採点に渡すためのファイル。1 ファイルに T フレ�
 
 | ファイル | 役割 | 使う関数 |
 |---|---|---|
-| `tools_cosim/extract_plan.py` | 書く（UniAD / VAD / SparseDrive の結果 pkl から） | `save_plan_npz` |
-| `tools_cosim/navsim_plan_io.py` | 書く・読む（NAVSIM） | `save_plan_npz` / `load_plan_npz` |
-| `run_cosim.py` | 読む（replay） | `load_plan_npz` |
-| `tools_cosim/rollout_tracking.py` | 読む（rollout） | `load_plan_npz` |
+| `src/tools_cosim/extract_plan.py` | 書く（UniAD / VAD / SparseDrive の結果 pkl から） | `save_plan_npz` |
+| `src/tools_cosim/navsim_plan_io.py` | 書く・読む（NAVSIM） | `save_plan_npz` / `load_plan_npz` |
+| `src/control/run_cosim.py` | 読む（replay） | `load_plan_npz` |
+| `src/tools_cosim/rollout_tracking.py` | 読む（rollout） | `load_plan_npz` |
 
-`tools_cosim/dump_plan.py` は原点を含まない古い形式（`waypoints` だけ）を書く。この仕様には合わないので、新しく使わないこと。
+`src/tools_cosim/dump_plan.py`（git で追跡されていない）は原点を含まない古い形式（`waypoints` だけ）を書く。この仕様には合わないので、新しく使わないこと。
 
 ## 例
 
 ```python
+# adenv は src/adenv にある（src/ を sys.path に入れる。pytest ではルートの conftest.py が入れる）
 from adenv.plan_npz import load_plan_npz, save_plan_npz
 
 save_plan_npz("plan.npz", waypoints=wps, v=speeds, token=tokens, command=cmds, dt_wp=0.5)

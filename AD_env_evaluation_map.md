@@ -1,7 +1,7 @@
 # AD_env 評価環境マップ
 
 > 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正 + SparseDrive/V2 協調シミュレーション + 複数 GPU 割り当て）／ 2026-11-26 時点
-> 出典: `docker-compose.yml`, `compose.*.yml`, `Makefile`, `Makefile.*`
+> 出典: `compose/docker-compose.yml`, `compose.*.yml`, `Makefile`, `Makefile.*`
 
 E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、開ループと閉ループの両方で評価するための 5 系統のコンテナ構成。
 どのコンテナがどのデータを読み、どのコマンドで動くかをまとめた。
@@ -29,35 +29,35 @@ flowchart LR
   end
 
   %% ---------- nuScenes 開ループ ----------
-  subgraph OPEN["nuScenes 開ループ評価<br/>docker-compose.yml + compose.multimodel.yml"]
-    uniad2["uniad2<br/>Dockerfile.uniad2<br/>py3.9 · mmcv 1.6.2"]
-    vad["vad<br/>Dockerfile.vad<br/>py3.8 · cu111 · torch 1.9.1"]
-    sparsedrive["sparsedrive<br/>Dockerfile.sparsedrive"]
+  subgraph OPEN["nuScenes 開ループ評価<br/>compose/docker-compose.yml + compose/multimodel.yml"]
+    uniad2["uniad2<br/>docker/uniad2.Dockerfile<br/>py3.9 · mmcv 1.6.2"]
+    vad["vad<br/>docker/vad.Dockerfile<br/>py3.8 · cu111 · torch 1.9.1"]
+    sparsedrive["sparsedrive<br/>docker/sparsedrive.Dockerfile"]
     b2dnusc["b2d-nusc（step 3, profile: nuscenes）<br/>image b2dzoo（統合 mmcv）"]
   end
 
   %% ---------- E2E × 制御 ----------
-  subgraph COSIM["E2E × 制御（開ループ・オフライン）<br/>+ compose.acados.yml"]
+  subgraph COSIM["E2E × 制御（開ループ・オフライン）<br/>+ compose/acados.yml"]
     plans[("data/cosim/plans/*_plan.npz")]
-    acados["acados<br/>Dockerfile.acados<br/>run_cosim.py（replay）<br/>rollout_tracking.py（計画を走らせる）<br/>--controller acados | lqr"]
+    acados["acados<br/>docker/acados.Dockerfile<br/>run_cosim.py（replay）<br/>rollout_tracking.py（計画を走らせる）<br/>--controller acados | lqr"]
     control[("data/cosim/control/*.csv")]
   end
 
   %% ---------- NAVSIM ----------
-  subgraph NAVSIM["NAVSIM（非反応型シミュレーション）<br/>+ compose.sparsedrivev2.yml"]
-    sv2["sparsedrivev2<br/>Dockerfile.sparsedrivev2 (conda py3.9)<br/>navsim devkit 同梱 · PDMS / EPDMS"]
+  subgraph NAVSIM["NAVSIM（非反応型シミュレーション）<br/>+ compose/sparsedrivev2.yml"]
+    sv2["sparsedrivev2<br/>docker/sparsedrivev2.Dockerfile (conda py3.9)<br/>navsim devkit 同梱 · PDMS / EPDMS"]
   end
 
   %% ---------- CARLA 閉ループ ----------
-  subgraph CARLA["CARLA 閉ループ（Bench2Drive）<br/>+ compose.b2dzoo.yml"]
-    b2dzoo["b2d-zoo<br/>Dockerfile.b2dzoo → b2dzoo<br/>UniAD / VAD · CARLA を内部で起動"]
+  subgraph CARLA["CARLA 閉ループ（Bench2Drive）<br/>+ compose/b2dzoo.yml"]
+    b2dzoo["b2d-zoo<br/>docker/b2dzoo.Dockerfile → b2dzoo<br/>UniAD / VAD · CARLA を内部で起動"]
     b2dhn["b2d-hydranext<br/>同じ image b2dzoo<br/>Hydra-NeXt · CARLA を内部で起動"]
     b2dcarla["b2d-carla（profile: external-carla）<br/>CARLA_EXTERNAL=1 の時だけ"]
   end
 
   %% ---------- WorldEngine ----------
-  subgraph WE["WorldEngine（3DGS 再構成シミュ + RL）<br/>docker-compose.yml"]
-    alg["algengine<br/>Dockerfile.algengine<br/>RL fine-tune · eval-openloop"]
+  subgraph WE["WorldEngine（3DGS 再構成シミュ + RL）<br/>compose/docker-compose.yml"]
+    alg["algengine<br/>docker/algengine.Dockerfile<br/>RL fine-tune · eval-openloop"]
     simh["simengine-head<br/>Ray head · 8265 / 6379"]
     simw["simengine-worker<br/>Ray worker"]
     tb["tensorboard :6006<br/>ray-dashboard-proxy :8080"]
@@ -131,16 +131,16 @@ flowchart LR
 
 ## 3. compose と Makefile の対応
 
-ベースの `docker-compose.yml` に系統ごとの compose ファイルを `-f` で重ねる。ターゲットは Makefile 本体か、そこから include される Makefile にある。
+ベースの `compose/docker-compose.yml` に系統ごとの compose ファイルを `-f` で重ねる。ターゲットは Makefile 本体か、そこから include される Makefile にある。
 
 | 系統 | compose（-f で重ねる） | Makefile | サービス | Dockerfile → image |
 |---|---|---|---|---|
-| nuScenes 開ループ | `docker-compose.yml` + `compose.multimodel.yml` | `Makefile`（multimodel 節） | uniad2, vad, sparsedrive | uniad2 / vad / sparsedrive |
-| E2E × 制御 | + `compose.acados.yml` | `Makefile.acados`, `Makefile.acados.lqr-additions.mk` | acados | `Dockerfile.acados` → acados-mpc |
-| NAVSIM | + `compose.sparsedrivev2.yml` | `Makefile.sparsedrivev2`（sv2-*） | sparsedrivev2 | `Dockerfile.sparsedrivev2` |
-| CARLA 閉ループ | + `compose.b2dzoo.yml` | `Makefile.b2dzoo`（b2d-*） | b2d-zoo, b2d-hydranext, b2d-carla\*, b2d-nusc\* | `Dockerfile.b2dzoo` → b2dzoo（4 サービス共通） |
-| GPU チェック | （compose なし・ホストで実行） | `Makefile.gpucheck`（gpu-check-*, gpu-status） | — | `scripts/gpu_precheck.py` |
-| WorldEngine | `docker-compose.yml` のみ | `Makefile` | algengine, simengine-head/worker, tensorboard | algengine / simengine |
+| nuScenes 開ループ | `compose/docker-compose.yml` + `compose/multimodel.yml` | `Makefile`（multimodel 節） | uniad2, vad, sparsedrive | uniad2 / vad / sparsedrive |
+| E2E × 制御 | + `compose/acados.yml` | `make/acados.mk`, `make/acados-lqr.mk` | acados | `docker/acados.Dockerfile` → acados-mpc |
+| NAVSIM | + `compose/sparsedrivev2.yml` | `make/sparsedrivev2.mk`（sv2-*） | sparsedrivev2 | `docker/sparsedrivev2.Dockerfile` |
+| CARLA 閉ループ | + `compose/b2dzoo.yml` | `make/b2dzoo.mk`（b2d-*） | b2d-zoo, b2d-hydranext, b2d-carla\*, b2d-nusc\* | `docker/b2dzoo.Dockerfile` → b2dzoo（4 サービス共通） |
+| GPU チェック | （compose なし・ホストで実行） | `make/gpucheck.mk`（gpu-check-*, gpu-status） | — | `scripts/gpu_precheck.py` |
+| WorldEngine | `compose/docker-compose.yml` のみ | `Makefile` | algengine, simengine-head/worker, tensorboard | algengine / simengine |
 
 \* は profile 指定時だけ起動する（`external-carla`、`nuscenes`）。
 
@@ -152,7 +152,7 @@ flowchart LR
 
 ### nuScenes 開ループ（uniad2 · vad · sparsedrive）
 
-1. `make prep-uniad` — info pkl 生成（prepare_data.sh）
+1. `make prep-uniad` — info pkl 生成（scripts/prepare_data.sh）
 2. `make eval-uniad` — uniad2 で uniad_dist_eval.sh（1 GPU）
 3. `make eval-vad` — vad で tools/test.py `--launcher none`
 4. `make eval-sparsedrive` — sparsedrive で tools/test.py
@@ -161,7 +161,7 @@ flowchart LR
 ### E2E × 制御（開ループ協調: uniad2 / vad → acados）
 
 1. `make build-acados` — acados イメージ
-2. `make export-plan-uniad` — UniAD を `--out` 付きで評価し、`tools_cosim/extract_plan.py` で plans/uniad_plan.npz に変換（VAD は `export-plan-vad`）
+2. `make export-plan-uniad` — UniAD を `--out` 付きで評価し、`src/tools_cosim/extract_plan.py` で plans/uniad_plan.npz に変換（VAD は `export-plan-vad`）
 3. `make acados-gen` — OCP ソルバ生成（初回のみ）
 4. `make cosim-uniad` — acados で追従（LQR は `cosim-uniad-lqr`）
 5. `make cosim-report` — solve 率・飽和率の要約（比較は `cosim-compare`）
@@ -216,10 +216,10 @@ SparseDriveV2（NAVSIM v1。先に `make sv2-cache-test sv2-metric-v1`）は、�
 | # | 不具合 | 対応 |
 |---|---|---|
 | 1 | `eval-closedloop` と `eval-vad` が Makefile 内で 2 回定義され、後の定義が使われていた（WorldEngine の閉ループ評価が実行できなかった） | WorldEngine 版を `eval-worldengine-closedloop`、旧 Hydra-NeXt 版を `eval-closedloop-legacy`、base compose の VAD 版を `eval-vad-base` に改名。`eval-closedloop` は系統の選び方を表示して終了する |
-| 2 | `Dockerfile.acados` が存在しない `uniad_vad_acados_mpc.py` を COPY していた | master 59a39be で追加済み（withb2dzoo に取り込み） |
-| 3 | `export-plan-vad` が未定義の `SD_COMPOSE` を使っていた | `PLAN_COMPOSE`（`docker-compose.yml + compose.multimodel.yml`）に変更 |
-| 4 | 計画軌道の書き出し（`DUMP_PLAN` フック）が無く、cp 元パスもマウント先と不一致 | 上流コードは変えず `tools/test.py --out` の pkl を `tools_cosim/extract_plan.py` で npz に変換。取り出しは `docker compose cp` で、work_dirs のマウント方式に依存しない |
-| 5 | GPU 1 枚を全コンテナで共有していて、別系統の評価と重なると OOM や大幅な低速化が起きる | 1 枚の場合: `scripts/gpu_precheck.py` + `Makefile.gpucheck` が、GPU を使うターゲットの前に、同じ GPU での他コンテナの計算・自コンテナに残ったプロセス・空きメモリ（既定 4000 MiB、CARLA 閉ループは 8000 MiB）を確認して止める（`GPU_CHECK_FORCE=1` で警告のみ、`GPU_CHECK=0` で無効）。複数枚の場合: `GPU_*` 変数で系統ごとに別の GPU を割り当てられる（6 章） |
+| 2 | `docker/acados.Dockerfile` が存在しない `uniad_vad_acados_mpc.py` を COPY していた | master 59a39be で追加済み（withb2dzoo に取り込み） |
+| 3 | `export-plan-vad` が未定義の `SD_COMPOSE` を使っていた | `PLAN_COMPOSE`（`compose/docker-compose.yml + compose/multimodel.yml`）に変更 |
+| 4 | 計画軌道の書き出し（`DUMP_PLAN` フック）が無く、cp 元パスもマウント先と不一致 | 上流コードは変えず `tools/test.py --out` の pkl を `src/tools_cosim/extract_plan.py` で npz に変換。取り出しは `docker compose cp` で、work_dirs のマウント方式に依存しない |
+| 5 | GPU 1 枚を全コンテナで共有していて、別系統の評価と重なると OOM や大幅な低速化が起きる | 1 枚の場合: `scripts/gpu_precheck.py` + `make/gpucheck.mk` が、GPU を使うターゲットの前に、同じ GPU での他コンテナの計算・自コンテナに残ったプロセス・空きメモリ（既定 4000 MiB、CARLA 閉ループは 8000 MiB）を確認して止める（`GPU_CHECK_FORCE=1` で警告のみ、`GPU_CHECK=0` で無効）。複数枚の場合: `GPU_*` 変数で系統ごとに別の GPU を割り当てられる（6 章） |
 
 `extract_plan.py` は UniAD/VAD の LiDAR 座標系 [x 右, y 前] を run_cosim.py の [前, 左] に変換し、
 先頭に現在位置 (0,0) を足す（`--Tf 3.0` で 0.5 s 間隔の 6 点に正しく対応させるため）。
@@ -228,7 +228,7 @@ SparseDriveV2（NAVSIM v1。先に `make sv2-cache-test sv2-metric-v1`）は、�
 
 ## 5.1 nuScenes 開ループの info の置き場所
 
-info（pkl）は `make prep-<model>`（`prepare_data.sh`）がモデル別に作り、評価・計画書き出しは全部同じ場所を読む。
+info（pkl）は `make prep-<model>`（`scripts/prepare_data.sh`）がモデル別に作り、評価・計画書き出しは全部同じ場所を読む。
 
 | モデル | ホスト | コンテナ |
 |---|---|---|
@@ -236,8 +236,8 @@ info（pkl）は `make prep-<model>`（`prepare_data.sh`）がモデル別に作
 | VAD | `data/infos/vad/` | `/workspace/VAD/data/infos`（config の読み先は `VAD_TEST_OPTS` で変更） |
 | SparseDrive | `data/infos/sparsedrive/` | `/workspace/SparseDrive/data/infos` |
 
-以前は `docker-compose.yml` が UniAD の `data/infos` に `./data/uniad_infos/infos` と `/mnt/data/infos` を二重にマウントし、
-`prepare_data.sh` は compose.multimodel.yml なしで動いていたため、作った pkl と `export-plan-uniad` が読む場所が食い違っていた。
+以前は `compose/docker-compose.yml` が UniAD の `data/infos` に `./data/uniad_infos/infos` と `/mnt/data/infos` を二重にマウントし、
+`scripts/prepare_data.sh` は compose/multimodel.yml なしで動いていたため、作った pkl と `export-plan-uniad` が読む場所が食い違っていた。
 `make prep-uniad` / `prep-vad` は旧配置（`data/infos/*.pkl`、`./data/uniad_infos/`、`data/nuscenes/vad_*.pkl`）にある pkl を新しい場所にコピーする。
 
 ## 6. 複数 GPU の割り当て

@@ -1,0 +1,3 @@
+# docker/algengine.Dockerfile が COPY するのは scripts/build_mmcv_ops.sh だけ
+*
+!scripts/build_mmcv_ops.sh

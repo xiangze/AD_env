@@ -1,3 +1,0 @@
-# Dockerfile.uniad2 が COPY するのは build_mmcv_ops.sh だけ
-*
-!build_mmcv_ops.sh
