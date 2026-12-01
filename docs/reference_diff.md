@@ -13,7 +13,12 @@ B3 では各実装の現在の出力を golden として固定し（`tests/golde
 | b2d | `closedloop/team_code/trajectory_tracker.plan_to_reference(wp, n, wp_dt, v)` | CARLA 閉ループ（`TrajectoryTracker`） | B2D 座標（x 右・y 前）、原点を含まない | 原点を足し、`wp_dt × 点数` に並べる（Tf の引数は無い） |
 | rollout | `tools_cosim/rollout_tracking.reference(PlanCurve(pts, dt), t0, N, Tf, ψ)` | rollout（`rollout_tracking.py`。acados と LQR のどちらで走らせるときもこちらを使う） | X 前・Y 左、原点を含む点列 | 計画を時刻の関数として補間し、`t0` から `Tf` 先まで切り出す。終点より先は最後の区間の速度で外挿 |
 
-acados_mpc と lqr はコードが同じ（コピー）。golden も全ケースで完全に一致する。
+acados_mpc と lqr は、**参照軌道を作る関数 `plan_to_reference` だけ**が同じコード（lqr_tracker.py の docstring にも「acados 版と同一」とあるコピー）で、golden も全ケースで完全に一致する。**制御器そのものは別物**: acados は Tf 先までの参照全体を使い、入力の制約を最適化の中で守る非線形 MPC。LQR は参照の先頭で線形化した離散 Riccati のゲイン 1 本だけを使い、出た入力を後から切り詰める（A5 の rollout でも誤差が違う）。
+
+### 用語
+
+- **Tf**: 追従器が先を見る時間 [s]（予測ホライズン）。参照は Tf を N 区間に分けた N+1 点（1 区間 Tf/N 秒）。ただし acados_mpc / lqr は Tf を「計画の点列を並べる時間幅」にも使っている（下の「計画より長い Tf」を参照）。
+- **unwrap**: `atan2` は角度を (−π, π] に収めるので、±π をまたぐ旋回では値が 2π 跳ぶ。unwrap はこの 2π の段差を足し戻して角度の列を連続にする操作で、結果は ±π の外に出ることがある（±π の中に収めるのは逆の wrap）。
 
 ## 違いのまとめ
 
