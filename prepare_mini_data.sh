@@ -22,7 +22,7 @@ set -euo pipefail
 DATA_ROOT="${DATA_ROOT:-/mnt/data}"
 DOWNLOADS="${DOWNLOADS:-$DATA_ROOT/downloads}"
 NUSC="$DATA_ROOT/nuscenes"
-INFOS="$DATA_ROOT/infos"
+INFOS="$DATA_ROOT/infos/uniad"   # uniad2 コンテナの data/infos にマウントされる場所(docker-compose.yml)
 OTHERS="$DATA_ROOT/others"
 COMPOSE="${COMPOSE:-docker compose}"
 ENV_FILE="${ENV_FILE:-.env}"
@@ -69,18 +69,23 @@ else
 fi
 
 # --- 4. mini info pkl 生成(コンテナ内) ------------------------------------
+# 既存の pkl は決して上書き・移動しない。version は uniad2 コンテナを起動してから確認する
+# (以前は未起動のまま exec して "unknown" になり、既存 pkl を _backup へ移動しようとしていた)。
 if [ -f "$INFOS/nuscenes_infos_temporal_val.pkl" ]; then
+  $COMPOSE --env-file "$ENV_FILE" up -d uniad2 >/dev/null 2>&1 || true
   VER=$($COMPOSE --env-file "$ENV_FILE" exec -T uniad2 python -c \
     "import pickle;print(pickle.load(open('data/infos/nuscenes_infos_temporal_val.pkl','rb'))['metadata']['version'])" \
     2>/dev/null | tr -d '\r' || echo "unknown")
+  [ -n "$VER" ] || VER="unknown"
   if [ "$VER" = "v1.0-mini" ]; then
     skip "mini info pkl already present (version=$VER)"
     log "done. now run:  make eval-uniad-openloop"
     exit 0
   fi
-  log "existing pkl is '$VER' -> backing up and regenerating for mini"
-  mkdir -p "$INFOS/_backup"
-  mv "$INFOS"/nuscenes_infos_temporal_*.pkl "$INFOS/_backup/" 2>/dev/null || true
+  echo "ERROR: 既存の $INFOS/nuscenes_infos_temporal_val.pkl は version='$VER'(期待値 v1.0-mini)。" \
+       "上書き・移動はしないので止める。作り直すなら手動で退避してから再実行" \
+       "(unknown のときは uniad2 コンテナが起動できるか確認)。" >&2
+  exit 1
 fi
 
 log "starting uniad2 and generating mini info pkl"

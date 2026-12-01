@@ -66,10 +66,28 @@ prepare_raw() {
 }
 
 # 共通: コンテナ内で pkl の version を確認して mini/trainval を判定
+#   exec の前にコンテナを起動する(未起動だと exec が失敗して "unknown" になり、
+#   以前はそれを「version 違い」と見なして info を作り直し・上書きしていた)。
 _pkl_version() {  # $1=service  $2=pkl path (container 相対)
+  $COMPOSE --env-file "$ENV_FILE" up -d "$1" >/dev/null 2>&1 || true
   $COMPOSE --env-file "$ENV_FILE" exec -T "$1" python -c \
     "import pickle;print(pickle.load(open('$2','rb'))['metadata']['version'])" \
     2>/dev/null | tr -d '\r' || echo "unknown"
+}
+
+# 共通: 既存 info の扱い。既存の pkl は決して上書き・移動しない。
+#   戻り値 0 = 既存が $VERSION と一致(skip してよい) / 1 = 既存なし(生成してよい)
+#   既存があるのに version が違う・読めないときはエラーで止める(作り直すかどうかは人間が決める)。
+_existing_info() {  # $1=service  $2=host 側 pkl  $3=container 側 pkl  $4=表示名
+  local svc="$1" host_pkl="$2" ctr_pkl="$3" name="$4" ver
+  [ -f "$host_pkl" ] || return 1
+  ver="$(_pkl_version "$svc" "$ctr_pkl")"
+  [ -n "$ver" ] || ver="unknown"
+  if [ "$ver" = "$VERSION" ]; then
+    skip "$name info ($VERSION) present"
+    return 0
+  fi
+  err "$name: 既存の $host_pkl は version='$ver'(期待値 $VERSION)。上書きしないので止める。作り直すなら手動で退避してから再実行(version が unknown のときはコンテナ $svc が起動できるか確認)"
 }
 
 # 旧配置からのコピー(既にあるファイルは上書きしない)
@@ -103,9 +121,8 @@ prepare_uniad() {
     wget -q -O "$others/motion_anchor_infos_mode6.pkl" "$ANCHOR_URL"
   fi
 
-  if [ -f "$out/nuscenes_infos_temporal_val.pkl" ] && \
-     [ "$(_pkl_version uniad2 data/infos/nuscenes_infos_temporal_val.pkl)" = "$VERSION" ]; then
-    skip "uniad info ($VERSION) present"
+  if _existing_info uniad2 "$out/nuscenes_infos_temporal_val.pkl" \
+       data/infos/nuscenes_infos_temporal_val.pkl uniad; then
     return
   fi
   log "generating UniAD info ($VERSION)"
@@ -130,9 +147,8 @@ prepare_vad() {
   mkdir -p "$out"
   _adopt_legacy "$out" "$DATA_ROOT"/infos/vad_nuscenes_infos_temporal_*.pkl "$DATA_ROOT"/nuscenes/vad_nuscenes_infos_temporal_*.pkl
 
-  if [ -f "$out/vad_nuscenes_infos_temporal_val.pkl" ] && \
-     [ "$(_pkl_version vad data/infos/vad_nuscenes_infos_temporal_val.pkl)" = "$VERSION" ]; then
-    skip "vad info ($VERSION) present"
+  if _existing_info vad "$out/vad_nuscenes_infos_temporal_val.pkl" \
+       data/infos/vad_nuscenes_infos_temporal_val.pkl vad; then
     return
   fi
   log "generating VAD info ($VERSION)"
