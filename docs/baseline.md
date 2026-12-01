@@ -70,44 +70,91 @@
   - 1 回目の実行で `prepare_data.sh vad` が `/mnt/data/infos/vad/vad_nuscenes_infos_temporal_{train,val}.pkl` を**作り直して上書きした**（22:15）。`_pkl_version` がコンテナ未起動だと `unknown` を返すため（`prepare_mini_data.sh` と同じバグ）。新しいファイルも v1.0-mini・81 サンプルで、バイト数は元と同じ。
   - 1 回しか走らせていない（揺れ幅は未計測）。
 
-## A4 計画の書き出し + LQR 追従 — 2026-12-01
-- commit: 1ece0a8 + Makefile.acados の変更（export-plan-vad から `--eval` を外した。このあとコミット）
+## replay と rollout の説明（A4・A5 共通）
+
+追従制御の評価には 2 種類ある。どちらも同じ `plan.npz`（各フレームの将来軌道 7 点。先頭が自車の現在位置 (0,0)、0.5 s 刻みで 3 s 先まで。座標は X 前方・Y 左 [m]）を入力にする。
+
+### replay（`run_cosim.py`。`make cosim-*`）
+- **やること:** フレームごとに追従器（acados か LQR）を **1 回だけ** 解き、その解の **最初の入力 `[a, δ]` だけ** を CSV に書く。
+- **手順（フレームごと）:**
+  1. 計画の 7 点を 0〜Tf（3.0 s）に線形補間し、N+1 = 21 点の参照 `[X, Y, ψ, v]` を作る。ψ と v は隣の点との差分から求め、参照の先頭の速度だけは計画の `v`（現在速度）にする。
+  2. 状態を `[X, Y, ψ, v] = [0, 0, 0, v_frame]` にする（計画と同じ座標系）。
+  3. 追従器を解き、最初の入力を記録する。状態は次のフレームに持ち越さない。
+- **出力:** `frame, a_mps2, delta_rad, solver_status, controller`
+- **見るもの:** solve 率、`|a|`・`|δ|` の p95、飽和率。「この計画に対して、制御器が最初にどれだけ強い入力を出すか」の 1 手目だけを見ている。
+- **制御器による違い:** LQR は参照の先頭で線形化した 1 本のゲインで、初期誤差 `x0 - ref[0]` だけから入力を決める。状態は原点・計画の速度から始めるので、位置と速度の誤差は 0 で、残るのは向きの誤差（参照の先頭の ψ と 0 の差）だけになる。そのため LQR の `a` はほぼ 0 になる。acados は 3 s 先までの参照全体を見て最適化するので、先の速度変化に合わせて `a` も出す。
+- **注意:** 計画の最初の区間の向きが 0 からずれていると、最初の 1 手で大きく切るので δ は飽和しやすい。replay の飽和率は rollout より高く出る。
+
+### rollout（`tools_cosim/rollout_tracking.py`）
+- **やること:** フレームごとに、計画の **全区間（3 s）を追従器で実際に走らせ**、走った軌跡と計画のずれを測る。フレームごとに独立した短い閉ループ。
+- **手順（フレームごと）:**
+  1. 状態を `[0, 0, 0, v_frame]` にする。
+  2. 0.1 s ごとに、現在時刻から 2 s 先（Tf=2.0, N=20）までの参照を計画から切り出し、追従器を解き直して最初の入力を使う（MPC と同じ「解く → 1 手だけ使う」の繰り返し）。計画の終点より先は、最後の区間の速度で外挿する。
+  3. 入力を制約内に切り詰め、運動学的自転車モデル（ホイールベース 2.9 m）で 0.1 s 進める（5 分割で積分。速度は 0 未満にしない）。
+  4. 0.5 s ごと（計画点と同じ時刻）の位置を計画点と比べる。
+- **出力:** `token, err_max_m, err_mean_m, err_final_m, fail_rate, sat_delta, sat_accel`（フレームごと）と npz（走った軌跡と計画の姿勢）
+- **見るもの:**
+  - `err_max`: そのフレームでの計画点との距離の最大値。表には 81 フレームの平均と p95 を出す。
+  - 失敗率: ソルバが失敗した、または例外を出したステップの割合（例外のときは入力 0 で進める）。
+  - δ 飽和: `|δ| ≥ 0.99 × 0.6 rad` になったステップの割合。
+- **意味:** 「この計画は、車両モデルで実際に追従できる軌道か」。誤差が小さいほど、追従しやすい（滑らかで、曲がり方・速度変化が車両の制約内の）計画。
+
+### 2 つの違い
+
+| | replay | rollout |
+|---|---|---|
+| 1 フレームで解く回数 | 1 回 | 30 回（0.1 s × 3 s） |
+| 記録するもの | 最初の入力だけ | 走った軌跡と計画との誤差 |
+| 初期状態 | `[0, 0, 0, v_frame]` | `[0, 0, 0, v_frame]` |
+| 追従器の予測時間 | 3.0 s（N=20） | 2.0 s（N=20） |
+| 飽和の判定 | 境界から 1e-6 以内（集計スクリプト） | 境界の 99% 以上（スクリプト内） |
+
+飽和の判定が違うので、replay と rollout の飽和率をそのまま比べないこと。
+
+### replay の修正履歴（2026-12-02, 9a92fc6）
+以前の `run_cosim.py` は、状態を最初のフレームでだけ `[0, 0, 0, v]` にし、以後は記録した入力で `dt = Tf/N = 0.15 s` 進めて次のフレームに持ち越していた。計画は毎フレーム自車位置が原点の座標で書かれているので、2 フレーム目以降は状態と参照の座標がずれ、そのずれを戻そうとして入力が飽和していた（フレーム間隔 0.5 s とも合っておらず、シーンの切れ目でもリセットされなかった）。毎フレーム状態を初期化するように直し、A4・A5 の replay を取り直した。修正前の数値はこの節の下の各項目に残してある。
+
+## A4 計画の書き出し + LQR 追従 — 2026-12-01（replay は 2026-12-02 に取り直し）
+- commit: 計画の書き出しは eae7840、replay の取り直しは 9a92fc6（run_cosim.py の状態持ち越しを修正）
 - コマンド: `make export-plan-uniad` → `make export-plan-vad` → `make cosim-uniad-lqr` → `make cosim-vad-lqr` → `summarize_cosim.py /out`（N=20, Tf=3.0, wheelbase=2.9）
 - データ: v1.0-mini val（2 シーン / 81 フレーム）
-- plan.npz: どちらも `waypoints (81, 7, 2)`, `v`, `token`, `command`（先頭の点は原点）
-- 指標（LQR, 制約 a ∈ [-4, 2] m/s², δ ∈ [-0.6, 0.6] rad。飽和 = 境界から 1e-6 以内）:
+- plan.npz: どちらも `waypoints (81, 7, 2)`, `v`, `token`, `command`（先頭の点は原点）。v の中央値は UniAD 4.35 m/s、VAD 4.29 m/s
+- 指標（LQR の replay。制約 a ∈ [-4, 2] m/s², δ ∈ [-0.6, 0.6] rad。飽和 = 境界から 1e-6 以内）:
 
-| plan | solve 率 | a 飽和 | (a=+2 / a=-4) | δ 飽和 | δ>0 / δ<0 | v 中央値 [m/s] |
+| plan | solve 率 | \|a\| p95 | \|δ\| p95 | a 飽和 | δ 飽和 | δ>0 / δ<0 |
 |---|---|---|---|---|---|---|
-| UniAD | 100% (81/81) | 55.6% | 37.0% / 18.5% | 84.0% | 8 / 73 | 4.35 |
-| VAD | 100% (81/81) | 69.1% | 50.6% / 18.5% | 72.8% | 67 / 14 | 4.29 |
+| UniAD | 100% (81/81) | 0.00 | 0.600 | 0.0% | 37.0% | 59 / 22 |
+| VAD | 100% (81/81) | 0.00 | 0.600 | 0.0% | 14.8% | 46 / 35 |
 
-- ログ: logs/agent/A4-*.log、表は logs/agent/A4-summary.md
+- 修正前（状態を持ち越していたとき）: UniAD は a 飽和 55.6%・δ 飽和 84.0%・δ>0/δ<0 = 8/73、VAD は 69.1%・72.8%・67/14
+- ログ: logs/agent/A4-*.log（書き出し）、logs/agent/fix-replay-*.log（replay の取り直し）。表は logs/agent/fix-replay-summary.md
 - 出力: /mnt/data/cosim/plans/{uniad,vad}_plan.npz、/mnt/data/cosim/control/{uniad,vad}_control_trace_lqr.csv
   - 上書き前の uniad_plan.npz（11/30）と uniad_control_trace.csv は logs/agent/A4-backup/ にコピーしてある
-- 注意（要調査。A4 では直していない）:
-  - **δ の飽和率が 73〜84% と高すぎる**。a も過半数のフレームで飽和。summarize_cosim の |a| p95 = 4.00、|δ| p95 = 0.600 は制約値そのもの。
-  - **同じシーンで UniAD はほぼ右（δ<0 が 73/81）、VAD はほぼ左（δ>0 が 67/81）に切っている**。どちらかの計画の横方向（Y）の符号が制御側の規約（X 前方・Y 左）と逆の可能性が高い。B5（plan.npz 仕様）・C2 の前に extract_plan.py の座標変換を確認する必要がある。
+- 注意:
+  - 修正前に見えた「飽和率が高すぎる」「UniAD は右、VAD は左に偏る」は、どちらも replay の状態持ち越しが原因だった。修正後は UniAD も VAD も左寄りで、符号はそろっている。**計画の Y 符号が逆という見立ては否定された**（rollout で VAD が数 cm で追従できることとも合う）。
+  - δ 飽和はまだ 15〜37% ある。計画の最初の区間の向きが 0 からずれているフレームで、最初の 1 手を大きく切るため（上の「replay」の注意を参照）。
   - export-plan-vad は `--eval bbox` を付けていたため、mini では pkl を書いた後に評価が落ち（0 除算、similaritymeasures 不足）、計画が書き出されなかった。書き出しに評価は要らないので外した。
 
-## A5 acados 追従との比較 — 2026-12-02
-- commit: eae7840 + Dockerfile.acados / Dockerfile.acados.dockerignore / Makefile.acados の変更（このあとコミット）
-- イメージ: acados-mpc:latest（t_renderer v0.0.34 を入れて再ビルド）。CasADi 3.8.1 は acados v0.4.0 の公式サポート外という警告が出る（動作はした）
+## A5 acados 追従との比較 — 2026-12-02（replay は run_cosim.py 修正後に取り直し）
+- commit: 2aefbc5（acados イメージ・Makefile の修正）、replay の取り直しは 9a92fc6
+- イメージ: acados-mpc:latest（t_renderer v0.0.34 を入れて再ビルド。9a92fc6 の run_cosim.py で再ビルド）。CasADi 3.8.1 は acados v0.4.0 の公式サポート外という警告が出る（動作はした）
 - コマンド:
-  - replay: `make cosim-uniad` / `make cosim-vad`（acados, N=20, Tf=3.0, wheelbase=2.9）。LQR は A4 の `*_control_trace_lqr.csv`
+  - replay: `make cosim-uniad` / `make cosim-vad`（acados）、`make cosim-uniad-lqr` / `make cosim-vad-lqr`（LQR）。N=20, Tf=3.0, wheelbase=2.9
   - rollout: `rollout_tracking.py --controller {lqr,acados} --plan /data/plans/{uniad,vad}_plan.npz --wheelbase 2.9`（既定: dt_wp 0.5 s, dt_ctrl 0.1 s, N=20, Tf=2.0）
 - データ: v1.0-mini val（81 フレーム）。A4 と同じ plan.npz
 
 **replay**（各フレームの最初の入力。飽和 = 境界から 1e-6 以内）
 
-| plan | 制御器 | solve 率 | a 飽和 | δ 飽和 | δ>0 / δ<0 |
-|---|---|---|---|---|---|
-| UniAD | acados | 100% | 65.4% | 77.8% | 34 / 46 |
-| UniAD | LQR | 100% | 55.6% | 84.0% | 8 / 73 |
-| VAD | acados | 100% | 81.5% | 82.7% | 42 / 38 |
-| VAD | LQR | 100% | 69.1% | 72.8% | 67 / 14 |
+| plan | 制御器 | solve 率 | \|a\| p95 | \|δ\| p95 | a 飽和 | δ 飽和 | δ>0 / δ<0 |
+|---|---|---|---|---|---|---|---|
+| UniAD | acados | 100% | 3.80 | 0.600 | 4.9% | 32.1% | 58 / 22 |
+| UniAD | LQR | 100% | 0.00 | 0.600 | 0.0% | 37.0% | 59 / 22 |
+| VAD | acados | 100% | 0.33 | 0.600 | 0.0% | 18.5% | 47 / 33 |
+| VAD | LQR | 100% | 0.00 | 0.600 | 0.0% | 14.8% | 46 / 35 |
 
-**rollout**（計画の全区間を追従器で走らせた結果）
+- 修正前（状態を持ち越していたとき）の acados: UniAD は a 飽和 65.4%・δ 飽和 77.8%・δ>0/δ<0 = 34/46、VAD は 81.5%・82.7%・42/38
+
+**rollout**（計画の全区間を追従器で走らせた結果。run_cosim.py を使わないので修正の影響なし）
 
 | plan | 制御器 | err_max 平均 [m] | err_max p95 [m] | 失敗率 | δ 飽和 |
 |---|---|---|---|---|---|
@@ -116,10 +163,9 @@
 | VAD | acados | 0.039 | 0.082 | 0% | 3.37% |
 | VAD | LQR | 0.023 | 0.055 | 0% | 3.25% |
 
-- ログ: logs/agent/A5-*.log、表は logs/agent/A5-summary.md
+- ログ: logs/agent/A5-*.log（rollout）、logs/agent/fix-replay-*.log（replay の取り直し）。表は logs/agent/A5-summary.md と logs/agent/fix-replay-summary.md
 - 出力: /mnt/data/cosim/control/{uniad,vad}_control_trace.csv（acados）、{uniad,vad}_tracked_{lqr,acados}.{npz,csv}
 - 注意:
-  - UniAD の計画は追従しにくい: acados で誤差が LQR の半分以下（平均 0.51 m vs 1.17 m）だが、p95 は 2.7 m 残る。VAD の計画はどちらでも数 cm で追従でき、LQR のほうがわずかに小さい。
-  - replay の飽和率は両制御器とも 55〜84% と高いが、rollout では δ 飽和が 3〜21% に下がる。replay は各フレームの初期状態から 1 手だけ解くので、初期状態の想定（速度・向き）と計画が合わず大きな入力が出ている可能性がある。
-  - **A4 の「計画の Y 符号が逆かもしれない」という見立ては弱まった**: 同じ計画でも acados では δ の符号がほぼ半々（UniAD 34/46、VAD 42/38）で、LQR だけが偏っている。rollout でも VAD は数 cm で追従できている。偏りは計画の座標ではなく、LQR の replay 1 手目の性質かもしれない。extract_plan.py の座標変換の確認は引き続き必要。
-  - 修正したバグ: (1) acados イメージに t_renderer がなく、`acados-gen` が「ダウンロードしますか y/N?」で約 1 時間止まっていた → Dockerfile.acados で入れるようにした。(2) `cosim-uniad` / `cosim-vad` が `--controller` を渡しておらず、`run_cosim.py` の既定の LQR で動いていた（11/30 の uniad_control_trace.csv も LQR だった可能性が高い）→ `--controller acados` を追加。
+  - replay では、acados と LQR の操舵の向きはほぼ同じ（UniAD 58/22 と 59/22、VAD 47/33 と 46/35）。違いは `a`: LQR は初期誤差だけを見るので `a` がほぼ 0、acados は先の速度変化に合わせて加減速する（UniAD で |a| p95 3.80）。
+  - UniAD の計画は追従しにくい: rollout で acados の誤差は LQR の半分以下（平均 0.51 m vs 1.17 m）だが、p95 は 2.7 m 残る。VAD の計画はどちらでも数 cm で追従でき、LQR のほうがわずかに小さい。
+  - 修正したバグ: (1) acados イメージに t_renderer がなく、`acados-gen` が「ダウンロードしますか y/N?」で約 1 時間止まっていた → Dockerfile.acados で入れるようにした。(2) `cosim-uniad` / `cosim-vad` が `--controller` を渡しておらず、`run_cosim.py` の既定の LQR で動いていた（11/30 の uniad_control_trace.csv も LQR だった可能性が高い）→ `--controller acados` を追加。(3) replay の状態持ち越し（上の「replay の修正履歴」）。

@@ -11,9 +11,9 @@
   - `make eval-vad VAD_TEST_SCRIPT=tools_cosim/vad_test_safe.py` で planning の L2・衝突率を記録（mini では上流 evaluate が 0 除算で落ちるため wrapper を使用）
   - 残った問題: vad イメージに `similaritymeasures` がなく、検出・地図の指標は出ない。`prepare_data.sh` / `prepare_mini_data.sh` がコンテナ未起動時に info を作り直すバグは agent/fix-prepare-scripts で修正済み（version 確認の前にコンテナを起動し、既存 pkl が違う・読めないときは上書きせずエラーで止める）
 - [x] A4 計画の書き出し + LQR 追従 — `export-plan-uniad`, `export-plan-vad`, `cosim-*-lqr`, `summarize_cosim.py` / 完了条件: solve 率・飽和率を記録
-  - solve 率は両方 100%。飽和率が高く（δ 73〜84%）、UniAD と VAD で操舵の符号が逆に偏っている → 座標系の確認が必要（baseline.md の A4）
+  - solve 率は両方 100%。最初に見えた高い飽和率と操舵の符号の偏りは run_cosim.py の状態持ち越しのバグが原因だった。直して replay を取り直した（9a92fc6、baseline.md の A4）
 - [x] A5 acados 追従との比較 — `--controller acados`, `rollout_tracking.py` / 完了条件: LQR との比較表
-  - 比較表は baseline.md の A5。acados イメージの t_renderer 不足と、cosim-uniad/vad が LQR で動いていたバグを修正
+  - 比較表は baseline.md の A5。acados イメージの t_renderer 不足、cosim-uniad/vad が LQR で動いていたバグ、replay の状態持ち越しを修正（replay は 9a92fc6 で取り直し）
 
 ## Phase B: テストとリファクタリング
 - [ ] B1 CPU だけの CI — `.github/workflows/ci.yml` / 完了条件: pytest・compose config・`make -n`・shellcheck・hadolint が通る
