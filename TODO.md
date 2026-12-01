@@ -7,12 +7,9 @@
   - 2026-12-01 人間の判断で完了条件を変更（元は「各コンテナの `verify_env.py`」。b2dzoo / sparsedrivev2 は未ビルドのため、ビルド後に実行する）
 - [x] A2 UniAD mini 開ループ — `make eval-mini` / 完了条件: L2・衝突率・コミットハッシュを `docs/baseline.md` に記録
   - prepare-mini を飛ばして `make up-uniad2 eval-uniad-openloop` で実行。`prepare_mini_data.sh` にデータを移動しかけるバグあり（baseline.md の A2 を参照）
-- [!] A3 VAD mini 開ループ — `make eval-vad` / 完了条件: A2 と同じ形式で記録（mini infos が作れなければ `[!]`）
-  - 止まっている理由（2026-12-01）:
-    1. VAD のチェックポイントがない。`/mnt/ckpts/vad/` が空で、`VAD_base.pth` はホストのどこにも見つからない。チェックポイントは読み取り専用の決まりなので、エージェントはダウンロードしない。
-    2. 評価が書き出す `data/infos/nuscenes_map_anns_val.json`（= `/mnt/data/infos/vad/`）がまだなく、そのディレクトリは root 所有で書き込めない。
-  - mini infos はある: `/mnt/data/infos/vad/vad_nuscenes_infos_temporal_val.pkl` は v1.0-mini、81 サンプル。
-  - 質問: `VAD_base.pth` を `/mnt/ckpts/vad/` に置いて、`/mnt/data/infos/vad/` を書き込めるようにしてもらえるか（または map anns json の書き先を別にするか）。
+- [x] A3 VAD mini 開ループ — `make eval-vad` / 完了条件: A2 と同じ形式で記録（mini infos が作れなければ `[!]`）
+  - `make eval-vad VAD_TEST_SCRIPT=tools_cosim/vad_test_safe.py` で planning の L2・衝突率を記録（mini では上流 evaluate が 0 除算で落ちるため wrapper を使用）
+  - 残った問題: vad イメージに `similaritymeasures` がなく、検出・地図の指標は出ない。`prepare_data.sh` / `prepare_mini_data.sh` はコンテナ未起動だと info を作り直す（上書き・移動）バグがある。詳細は baseline.md の A3
 - [ ] A4 計画の書き出し + LQR 追従 — `export-plan-uniad`, `export-plan-vad`, `cosim-*-lqr`, `summarize_cosim.py` / 完了条件: solve 率・飽和率を記録
 - [ ] A5 acados 追従との比較 — `--controller acados`, `rollout_tracking.py` / 完了条件: LQR との比較表
 

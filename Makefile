@@ -524,11 +524,14 @@ eval-uniad: prep-uniad
 # ---- VAD open-loop(必ず 1 GPU・非分散) --------------------------------
 VAD_CONFIG ?= projects/configs/VAD/VAD_base_e2e.py
 VAD_CKPT   ?= ckpts/VAD_base.pth
+# mini (val 2 シーン) では上流 evaluate が 0 除算で落ちるので、
+# VAD_TEST_SCRIPT=tools_cosim/vad_test_safe.py を指定する(該当指標を NaN にするだけの wrapper)
+VAD_TEST_SCRIPT ?= tools/test.py
 eval-vad: prep-vad
 	$(CL_COMPOSE) --env-file $(ENV_FILE) up -d vad
 	$(CL_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
 	  "cd /workspace/VAD && CUDA_VISIBLE_DEVICES=0 \
-	   python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) --launcher none --eval bbox --tmpdir tmp $(VAD_TEST_OPTS)"
+	   python $(VAD_TEST_SCRIPT) $(VAD_CONFIG) $(VAD_CKPT) --launcher none --eval bbox --tmpdir tmp $(VAD_TEST_OPTS)"
 
 # ---- SparseDrive open-loop ---------------------------------------------
 SPARSE_CONFIG ?= projects/configs/sparsedrive_small_stage2.py

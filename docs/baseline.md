@@ -47,3 +47,25 @@
 - 注意:
   - 1 回しか走らせていないため、同じコミットでの揺れ幅はまだ測っていない。
   - `prepare_mini_data.sh` のバグ: pkl のバージョンを `compose exec uniad2` で確認するが、そのときコンテナがまだ起動していないので `unknown` になり、既存の pkl を `_backup` に**移動しようとする**。今回は `/mnt/data/infos` が root 所有だったので mkdir で止まり、ファイルは変わっていない（タイムスタンプで確認）。直すまでは `make eval-mini` を使わないこと。
+
+## A3 VAD mini 開ループ — 2026-12-01
+- commit: 442df07 + 未コミットの `tools_cosim/vad_test_safe.py` と Makefile の `VAD_TEST_SCRIPT`（このあとコミット）
+- イメージ: vad:latest / ckpt: `VAD_base.pth`（公式 README の Google Drive から 2026-12-01 取得、sha256 先頭 4086547b921fee23）
+- コマンド: `make eval-vad VAD_TEST_SCRIPT=tools_cosim/vad_test_safe.py`（cfg `projects/configs/VAD/VAD_base_stage_2.py`）
+- データ: v1.0-mini val（2 シーン / 81 サンプル）
+- 指標（VAD 定義の planning）:
+
+| | 1s | 2s | 3s |
+|---|---|---|---|
+| L2 (m) | 0.7746 | 1.3310 | 2.0046 |
+| obj_col | 0 | 0 | 0 |
+| obj_box_col | 0 | 0.0036 | 0.0145 |
+
+- motion: ADE/FDE/MR_car は NaN（mini val で car のマッチ数 cnt_ade_car = 0）。ADE_pedestrian 2.529, FDE_pedestrian 3.909
+- 検出・地図の指標は**取れていない**: planning を表示したあと、地図評価が `ModuleNotFoundError: No module named 'similaritymeasures'` で落ちる（`map_utils/tpfp_chamfer.py`）。vad イメージにこの依存がない → Dockerfile.vad の修正が要る
+- ログ: logs/agent/A3-eval-vad-2.log（1 回目の 0 除算での失敗: logs/agent/A3-eval-vad.log）
+- 注意:
+  - 上流の `evaluate` は mini では 0 除算で落ちるので、該当する 4 つの割り算だけを NaN にする wrapper（`tools_cosim/vad_test_safe.py`）を使った。planning の計算は上流のまま。
+  - A2（UniAD）とは L2 の定義（時刻の取り方・平均の取り方）が違うので、数値をそのまま比べないこと。
+  - 1 回目の実行で `prepare_data.sh vad` が `/mnt/data/infos/vad/vad_nuscenes_infos_temporal_{train,val}.pkl` を**作り直して上書きした**（22:15）。`_pkl_version` がコンテナ未起動だと `unknown` を返すため（`prepare_mini_data.sh` と同じバグ）。新しいファイルも v1.0-mini・81 サンプルで、バイト数は元と同じ。
+  - 1 回しか走らせていない（揺れ幅は未計測）。
