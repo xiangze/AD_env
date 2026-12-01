@@ -16,7 +16,11 @@
   - 比較表は baseline.md の A5。acados イメージの t_renderer 不足、cosim-uniad/vad が LQR で動いていたバグ、replay の状態持ち越しを修正（replay は 9a92fc6 で取り直し）
 
 ## Phase B: テストとリファクタリング
-- [ ] B1 CPU だけの CI — `.github/workflows/ci.yml` / 完了条件: pytest・compose config・`make -n`・shellcheck・hadolint が通る
+- [x] B1 CPU だけの CI — `.github/workflows/ci.yml` / 完了条件: pytest・compose config・`make -n`・shellcheck・hadolint が通る
+  - 2026-12-02 ローカルで確認: pytest（scripts/tests、Python 3.8 / 3.11 のコンテナで 33 passed・2 skipped。skip は既存テストの「docker compose が無い」条件で、GitHub のランナーでは実行される）、compose config 6 通り、make -n 11 ターゲット、shellcheck（追跡されている .sh 17 本）、hadolint（Dockerfile 13 本、error 以上で失敗）がすべて通る。workflow の static ジョブは git archive したきれいなツリーで再現して確認。
+  - GitHub Actions 上ではまだ動かしていない（push していない）。
+  - `closedloop/tests` は Bench2DriveZoo サブモジュールに依存していて収集で落ちるので、CI の pytest には入れていない。B2 で自己完結にしたら ci.yml に足す。
+  - 直した lint の指摘: AlpaMayo/GCP/Dockerfile の `>=` に引用符がなく、シェルのリダイレクトになってバージョン制約が無視されていた（hadolint SC2261）。ほかに shellcheck の小さな指摘 3 ファイル。
 - [ ] B2 `closedloop/tests` の自己完結化 — 完了条件: サブモジュール無しで pytest が通る
 - [ ] B3 参照値生成の golden テスト — 4 実装（uniad_vad_acados_mpc / lqr_tracker / trajectory_tracker / rollout_tracking）/ 完了条件: 現状の出力を固定、差分を `docs/reference_diff.md` に記述。**どれを正とするかは人間が決める → ここで止まる**
 - [ ] B4 共通パッケージ `adenv/control` 抽出 — 完了条件: B3 の golden が全部通る、A4 の結果が一致
