@@ -25,7 +25,6 @@ GPU_MIN_FREE_MB_b2d-zoo       ?= 8000
 GPU_MIN_FREE_MB_b2d-hydranext ?= 8000
 # 複数コンテナで 1 系統になるもの(--self にまとめて渡す)
 GPU_SELF_simengine ?= simengine-head,simengine-worker
-GPU_SELF_legacy-closedloop ?= hydranext,carla-server
 
 .PHONY: gpu-status gpu-layout gpu-layout-suggest
 gpu-status:
@@ -55,7 +54,6 @@ eval-sparsedrive export-plan-sparsedrive: | gpu-check-sparsedrive
 # ---- WorldEngine ----
 train-rl eval-openloop: | gpu-check-algengine
 rollout eval-worldengine-closedloop: | gpu-check-simengine
-eval-closedloop-legacy: | gpu-check-legacy-closedloop
 # ---- NAVSIM ----
 sv2-eval-v1 sv2-eval-v2 sv2-eval-navhard sv2-train-v1 sv2-train-v2 export-plan-sv2: | gpu-check-sparsedrivev2
 # ---- CARLA 閉ループ / step 3 ----

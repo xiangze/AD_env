@@ -53,8 +53,6 @@ flowchart LR
     b2dzoo["b2d-zoo<br/>Dockerfile.b2dzoo → b2dzoo<br/>UniAD / VAD · CARLA を内部で起動"]
     b2dhn["b2d-hydranext<br/>同じ image b2dzoo<br/>Hydra-NeXt · CARLA を内部で起動"]
     b2dcarla["b2d-carla（profile: external-carla）<br/>CARLA_EXTERNAL=1 の時だけ"]
-    hnold["hydranext（旧）<br/>Dockerfile.closedloop"]
-    carlaold["carla-server（旧）<br/>carlasim/carla:0.9.15"]
   end
 
   %% ---------- WorldEngine ----------
@@ -80,7 +78,6 @@ flowchart LR
 
   b2dhn -. "CARLA_EXTERNAL=1（任意）" .-> b2dcarla
   b2dzoo -. "CARLA_EXTERNAL=1（任意）" .-> b2dcarla
-  hnold -. "接続しない（評価器が CARLA を自前起動）" .-x carlaold
 
   simw -- Ray --> simh
   alg <--> simh
@@ -144,7 +141,6 @@ flowchart LR
 | CARLA 閉ループ | + `compose.b2dzoo.yml` | `Makefile.b2dzoo`（b2d-*） | b2d-zoo, b2d-hydranext, b2d-carla\*, b2d-nusc\* | `Dockerfile.b2dzoo` → b2dzoo（4 サービス共通） |
 | GPU チェック | （compose なし・ホストで実行） | `Makefile.gpucheck`（gpu-check-*, gpu-status） | — | `scripts/gpu_precheck.py` |
 | WorldEngine | `docker-compose.yml` のみ | `Makefile` | algengine, simengine-head/worker, tensorboard | algengine / simengine |
-| 旧 CARLA | + `compose.multimodel.yml` | `Makefile`（eval-closedloop-legacy） | hydranext, carla-server | `Dockerfile.closedloop`, carlasim/carla |
 
 \* は profile 指定時だけ起動する（`external-carla`、`nuscenes`）。
 
@@ -258,7 +254,6 @@ compose は同じ値を `NVIDIA_VISIBLE_DEVICES` と deploy の `device_ids` の
 | `GPU_B2D` | b2d-zoo, b2d-hydranext, b2d-carla, b2d-nusc | `B2D_GPUS` |
 | `GPU_ALGENGINE` | algengine | （`ALGE_GPUS` は廃止） |
 | `GPU_SIMENGINE` | simengine-head / worker（Ray の GPU 数は `RAY_NUM_GPUS`） | （`SIME_GPUS` は廃止） |
-| `GPU_LEGACY_CL` | hydranext, carla-server（旧構成） | `CL_GPUS` |
 
 ```bash
 make gpu-layout                      # いまの割り当てを表示し、存在しない GPU 番号を NG にする

@@ -13,7 +13,7 @@
         build-all build-parallel \
         up-uniad2 up-algengine up-simengine up-all \
         train-stage1 train-stage2 train-rl \
-        eval-openloop eval-closedloop eval-worldengine-closedloop eval-closedloop-legacy \
+        eval-openloop eval-closedloop eval-worldengine-closedloop \
         eval-uniad-openloop eval-vad-base \
         rollout extract-rare tensorboard \
         down clean
@@ -546,35 +546,12 @@ eval-sparsedrive: prep-sparsedrive
 eval-all-openloop: eval-uniad eval-vad eval-sparsedrive
 	@echo "✓ UniAD / VAD / SparseDrive open-loop 評価完了"
 
-# ---- Hydra-NeXt 閉ループ(CARLA 0.9.15 + Bench2Drive) ------------------
-build-closedloop:
-	$(CL_COMPOSE) --env-file $(ENV_FILE) build hydranext
-
-HN_EVALCFG ?= adzoo/vad/configs/hydra_next/hydra_next_eval.py
-HN_CKPT    ?= /workspace/Hydra-NeXt/ckpts/hydra_next.pth
-
-# 旧構成(非推奨): Bench2Drive の評価器は CARLA を自前で起動するため carla-server には接続しない。
-# 新構成は make b2d-eval ALGO=hydranext(Makefile.b2dzoo)。
-eval-closedloop-legacy:
-	$(CL_COMPOSE) --env-file $(ENV_FILE) up -d carla-server hydranext
-	@echo "CARLA 起動待ち(RPC 2000)..."; sleep 20
-	$(CL_COMPOSE) --env-file $(ENV_FILE) exec hydranext bash -c \
-	  "cd \$$BENCH2DRIVE_ROOT && \
-	   TEAM_AGENT=hydra_next_agent.py \
-	   TEAM_CONFIG=$(HN_EVALCFG)+$(HN_CKPT) \
-	   ALGO=hydranext \
-	   CARLA_HOST=carla-server CARLA_PORT=2000 \
-	   bash leaderboard/scripts/run_evaluation_multi_vad.sh"
-
-down-closedloop:
-	$(CL_COMPOSE) --env-file $(ENV_FILE) stop hydranext carla-server
-
 # 閉ループ評価は系統ごとに名前を分けた(以前は eval-closedloop が 2 回定義され、後勝ちで旧構成が動いていた)
+# 旧 Hydra-NeXt 構成(eval-closedloop-legacy / Dockerfile.closedloop)は B6 で削除。Hydra-NeXt は make b2d-eval ALGO=hydranext
 eval-closedloop:
 	@echo "閉ループ評価は系統を指定してください:"
 	@echo "  make b2d-eval ALGO=uniad_tiny|uniad_base|vad|hydranext [CONTROLLER=pid|lqr] [ROUTES=dev10|220]  (CARLA / Bench2Drive)"
 	@echo "  make eval-worldengine-closedloop                                                         (WorldEngine / SimEngine)"
-	@echo "  make eval-closedloop-legacy                                                              (旧 Hydra-NeXt 構成・非推奨)"
 	@exit 2
 
 # ---- SparseDriveV2 (NAVSIM トラック) --------------------------------------
