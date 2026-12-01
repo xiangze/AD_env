@@ -89,3 +89,37 @@
   - **δ の飽和率が 73〜84% と高すぎる**。a も過半数のフレームで飽和。summarize_cosim の |a| p95 = 4.00、|δ| p95 = 0.600 は制約値そのもの。
   - **同じシーンで UniAD はほぼ右（δ<0 が 73/81）、VAD はほぼ左（δ>0 が 67/81）に切っている**。どちらかの計画の横方向（Y）の符号が制御側の規約（X 前方・Y 左）と逆の可能性が高い。B5（plan.npz 仕様）・C2 の前に extract_plan.py の座標変換を確認する必要がある。
   - export-plan-vad は `--eval bbox` を付けていたため、mini では pkl を書いた後に評価が落ち（0 除算、similaritymeasures 不足）、計画が書き出されなかった。書き出しに評価は要らないので外した。
+
+## A5 acados 追従との比較 — 2026-12-02
+- commit: eae7840 + Dockerfile.acados / Dockerfile.acados.dockerignore / Makefile.acados の変更（このあとコミット）
+- イメージ: acados-mpc:latest（t_renderer v0.0.34 を入れて再ビルド）。CasADi 3.8.1 は acados v0.4.0 の公式サポート外という警告が出る（動作はした）
+- コマンド:
+  - replay: `make cosim-uniad` / `make cosim-vad`（acados, N=20, Tf=3.0, wheelbase=2.9）。LQR は A4 の `*_control_trace_lqr.csv`
+  - rollout: `rollout_tracking.py --controller {lqr,acados} --plan /data/plans/{uniad,vad}_plan.npz --wheelbase 2.9`（既定: dt_wp 0.5 s, dt_ctrl 0.1 s, N=20, Tf=2.0）
+- データ: v1.0-mini val（81 フレーム）。A4 と同じ plan.npz
+
+**replay**（各フレームの最初の入力。飽和 = 境界から 1e-6 以内）
+
+| plan | 制御器 | solve 率 | a 飽和 | δ 飽和 | δ>0 / δ<0 |
+|---|---|---|---|---|---|
+| UniAD | acados | 100% | 65.4% | 77.8% | 34 / 46 |
+| UniAD | LQR | 100% | 55.6% | 84.0% | 8 / 73 |
+| VAD | acados | 100% | 81.5% | 82.7% | 42 / 38 |
+| VAD | LQR | 100% | 69.1% | 72.8% | 67 / 14 |
+
+**rollout**（計画の全区間を追従器で走らせた結果）
+
+| plan | 制御器 | err_max 平均 [m] | err_max p95 [m] | 失敗率 | δ 飽和 |
+|---|---|---|---|---|---|
+| UniAD | acados | 0.514 | 2.709 | 0% | 16.83% |
+| UniAD | LQR | 1.170 | 6.112 | 0% | 20.62% |
+| VAD | acados | 0.039 | 0.082 | 0% | 3.37% |
+| VAD | LQR | 0.023 | 0.055 | 0% | 3.25% |
+
+- ログ: logs/agent/A5-*.log、表は logs/agent/A5-summary.md
+- 出力: /mnt/data/cosim/control/{uniad,vad}_control_trace.csv（acados）、{uniad,vad}_tracked_{lqr,acados}.{npz,csv}
+- 注意:
+  - UniAD の計画は追従しにくい: acados で誤差が LQR の半分以下（平均 0.51 m vs 1.17 m）だが、p95 は 2.7 m 残る。VAD の計画はどちらでも数 cm で追従でき、LQR のほうがわずかに小さい。
+  - replay の飽和率は両制御器とも 55〜84% と高いが、rollout では δ 飽和が 3〜21% に下がる。replay は各フレームの初期状態から 1 手だけ解くので、初期状態の想定（速度・向き）と計画が合わず大きな入力が出ている可能性がある。
+  - **A4 の「計画の Y 符号が逆かもしれない」という見立ては弱まった**: 同じ計画でも acados では δ の符号がほぼ半々（UniAD 34/46、VAD 42/38）で、LQR だけが偏っている。rollout でも VAD は数 cm で追従できている。偏りは計画の座標ではなく、LQR の replay 1 手目の性質かもしれない。extract_plan.py の座標変換の確認は引き続き必要。
+  - 修正したバグ: (1) acados イメージに t_renderer がなく、`acados-gen` が「ダウンロードしますか y/N?」で約 1 時間止まっていた → Dockerfile.acados で入れるようにした。(2) `cosim-uniad` / `cosim-vad` が `--controller` を渡しておらず、`run_cosim.py` の既定の LQR で動いていた（11/30 の uniad_control_trace.csv も LQR だった可能性が高い）→ `--controller acados` を追加。

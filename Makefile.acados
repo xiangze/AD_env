@@ -75,12 +75,12 @@ export-plan-vad: prep-vad
 # ---- 協調実行(plans/ を acados に通して control/ に制御トレース) --------
 cosim-uniad: acados-gen
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
-	  python run_cosim.py --plan /data/plans/uniad_plan.npz \
+	  python run_cosim.py --controller acados --plan /data/plans/uniad_plan.npz \
 	    --out /out/uniad_control_trace.csv --N $(N) --Tf $(TF) --wheelbase $(WB)
 
 cosim-vad: acados-gen
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
-	  python run_cosim.py --plan /data/plans/vad_plan.npz \
+	  python run_cosim.py --controller acados --plan /data/plans/vad_plan.npz \
 	    --out /out/vad_control_trace.csv --N $(N) --Tf $(TF) --wheelbase $(WB)
 
 # ---- 一気通し(UniAD) --------------------------------------------------

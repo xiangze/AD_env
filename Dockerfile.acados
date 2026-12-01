@@ -35,8 +35,14 @@ ENV ACADOS_SOURCE_DIR=/opt/acados \
 RUN pip install --no-cache-dir -e /opt/acados/interfaces/acados_template \
     && pip install --no-cache-dir casadi numpy scipy
 
-# tera テンプレートレンダラ(C コード生成に必要。初回 import 時に取得される場合もある)
-RUN pip install --no-cache-dir pyyaml
+# tera テンプレートレンダラ(C コード生成に必要)。
+# 無いと acados_template が「ダウンロードしますか y/N?」と標準入力で聞いて止まる(非対話の make がハングする)。
+# バージョンは acados_template/utils.py の TERA_VERSION(acados v0.4.0 では 0.0.34)に合わせる。
+ARG TERA_VERSION=0.0.34
+RUN pip install --no-cache-dir pyyaml \
+    && python -c "import urllib.request as u; u.urlretrieve('https://github.com/acados/tera_renderer/releases/download/v${TERA_VERSION}/t_renderer-v${TERA_VERSION}-linux', '/opt/acados/bin/t_renderer')" \
+    && chmod +x /opt/acados/bin/t_renderer \
+    && test -x /opt/acados/bin/t_renderer
 
 # 橋渡しスクリプト
 WORKDIR /workspace/mpc
