@@ -127,6 +127,20 @@ B4 で 1 本化する参照軌道生成は、次の挙動にする。
 | Tf | 予測ホライズンにだけ使う。計画の時間幅は点の間隔（dt）で持ち、計画が Tf に足りない分は最後の区間の速度で外挿する | rollout |
 | NaN | 入力の検証で弾く（例外にする） | なし（今はどれも NaN を広げる） |
 
+### B4 での実装（2026-12-02）
+
+- 共通の実装は `adenv/control/reference.py` の `plan_reference`（と `PlanCurve`、`validate_plan`）。4 か所の関数は名前と引数を変えずにこれを呼ぶ。
+- `uniad_vad_acados_mpc.plan_to_reference` と `lqr_tracker.plan_to_reference` は、計画点の間隔 `dt_wp`（既定 0.5 s）を引数に足した。`run_cosim.py` には `--dt-wp` を足した。Tf は予測ホライズンとしてだけ使う。
+- NaN を含む計画は `ValueError`。CARLA の TrajectoryTracker では例外が PID への切り替えになる。`run_cosim.py` と `rollout_tracking.py` では実行が止まる。
+- B3 の golden は作り直していない。決定の影響を受けない組は B3 の golden と一致すること、影響を受ける組（下表）は違うことをテストで確かめている。共通関数そのものは `tests/golden/reference_unified.npz` で固定した。
+
+| 実装 | B3 の golden から変わるケース | 理由 |
+|---|---|---|
+| acados_mpc / lqr | arc_then_stop / u_turn / horizon_mismatch | 停止中は向きを保つ / unwrap / 外挿 |
+| b2d | arc_then_stop | 停止中は向きを保つ |
+| rollout | arc_then_stop, hard_decel, left_arc, right_arc, tight_left_arc, noisy_left_arc, u_turn（v だけ） | v[0] を現在速度で上書き |
+| 全部 | contains_nan | 例外にする |
+
 ## 決めてほしいこと（B4 の前提。上の「決定」で回答済み）
 
 1. 先頭の速度: 現在速度で上書きする（acados_mpc / lqr / b2d）か、計画の速度を使う（rollout）か。

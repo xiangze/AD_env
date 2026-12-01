@@ -169,3 +169,34 @@
   - replay では、acados と LQR の操舵の向きはほぼ同じ（UniAD 58/22 と 59/22、VAD 47/33 と 46/35）。違いは `a`: LQR は初期誤差だけを見るので `a` がほぼ 0、acados は先の速度変化に合わせて加減速する（UniAD で |a| p95 3.80）。
   - UniAD の計画は追従しにくい: rollout で acados の誤差は LQR の半分以下（平均 0.51 m vs 1.17 m）だが、p95 は 2.7 m 残る。VAD の計画はどちらでも数 cm で追従でき、LQR のほうがわずかに小さい。
   - 修正したバグ: (1) acados イメージに t_renderer がなく、`acados-gen` が「ダウンロードしますか y/N?」で約 1 時間止まっていた → Dockerfile.acados で入れるようにした。(2) `cosim-uniad` / `cosim-vad` が `--controller` を渡しておらず、`run_cosim.py` の既定の LQR で動いていた（11/30 の uniad_control_trace.csv も LQR だった可能性が高い）→ `--controller acados` を追加。(3) replay の状態持ち越し（上の「replay の修正履歴」）。
+
+## B4 参照軌道生成の共通化（adenv/control）後の取り直し — 2026-12-02
+- commit: 1a1668b（4 実装が `adenv.control.plan_reference` を呼ぶようにした。挙動は docs/reference_diff.md の「決定」）
+- イメージ: acados-mpc:latest（adenv/ を COPY して再ビルド）
+- コマンド: A4・A5 と同じ（`make cosim-{uniad,vad}-lqr` / `make cosim-{uniad,vad}`、`rollout_tracking.py --controller {lqr,acados}`）
+- 比較の元: 取り直す直前の出力（logs/agent/B4-before/。9a92fc6 での A4・A5 の値）
+
+**replay**
+
+| plan | 制御器 | 変わったフレーム | 備考 |
+|---|---|---|---|
+| UniAD | LQR | 0 / 81（差 ≤ 1e-14） | **A4 と一致** |
+| VAD | LQR | 0 / 81（差 ≤ 1e-14） | **A4 と一致** |
+| UniAD | acados | 0 / 81 | |
+| VAD | acados | 18 / 81（フレーム 14〜31） | δ 飽和 18.5% → 14.8%、\|a\| p95 0.33 → 0.26 |
+
+- VAD acados の 14〜16 は計画がほぼ止まる（区間速度 < 0.05 m/s）フレームで、以前は止まりかけの小さな動きから求めた ψ が最大 2.9 rad 振れていた。今は直前の向きを保つ（決定どおり）。
+- 17〜31 は参照が同じ（Δψ = 0）なのに入力が変わる。acados は `SQP_RTI`（1 回の反復）で前フレームの解から温めて解くので、14〜16 の変化が後ろのフレームに伝わる。replay の acados の値は、それより前のフレームの結果にも依存する。
+
+**rollout**
+
+| plan | 制御器 | err_max 平均 [m]（前 → 後） | err_max p95 [m]（前 → 後） | 失敗率（前 → 後） | δ 飽和（前 → 後） |
+|---|---|---|---|---|---|
+| UniAD | acados | 0.514 → 0.514 | 2.709 → 2.709 | 0% → 0% | 16.83% → 16.83% |
+| UniAD | LQR | 1.170 → 1.154 | 6.112 → 6.085 | 0% → 0% | 20.62% → 20.41% |
+| VAD | acados | 0.039 → 0.039 | 0.082 → 0.082 | 0% → 0% | 3.37% → 3.37% |
+| VAD | LQR | 0.023 → 0.014 | 0.055 → 0.043 | **0% → 0.37%** | 3.25% → 3.17% |
+
+- acados は変わらない。LQR は `v[0]` を現在速度で上書きするようになったため、ほぼ全フレームで少し変わった（LQR は参照の先頭 `ref[0]` との誤差だけを見るので、速度の誤差が 0 になった）。
+- **VAD LQR の失敗（フレーム 14・15）:** 計画が止まる場面で、rollout 中に自車が完全に止まる（v = 0）。参照の `v[0]` も 0 になり、LQR が v = 0 で線形化するとステアの効きが 0 になって離散 Riccati 方程式が解けない（`LinAlgError`）。以前は `v[0]` が計画の小さな正の速度だったので解けていた。`v[0]` の決定と LQR の性質（停止中は線形化できない）の組み合わせで、参照生成の誤りではない。CARLA 閉ループの TrajectoryTracker は 1 m/s 未満で PID に切り替えるので影響しない。
+- ログ: logs/agent/B4-*.log

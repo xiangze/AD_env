@@ -29,7 +29,11 @@
   - 確認: きれいなツリーで Python 3.8 / 3.11 とも 100 passed・2 skipped（casadi・acados 無し）。acados コンテナ（本物の casadi、numpy 2.2）でも golden と全ケース一致。
   - 差分は `docs/reference_diff.md`。acados_mpc と lqr は同一。違いは v[0] の扱い、ψ の unwrap、停止中の ψ、計画より長い Tf の扱い、NaN の広がり方。
   - 回答（2026-12-02）: v[0] は現在速度で上書き、ψ は unwrap、停止中は直前の向きを保つ、Tf は予測ホライズンだけに使い足りない分は外挿、NaN は入力で弾く。`docs/reference_diff.md` の「決定」に記録。
-- [ ] B4 共通パッケージ `adenv/control` 抽出 — 完了条件: B3 の golden が全部通る、A4 の結果が一致
+- [x] B4 共通パッケージ `adenv/control` 抽出 — 完了条件: B3 の golden が全部通る、A4 の結果が一致
+  - 2026-12-02: `adenv/control/reference.py` に共通化し、4 実装が呼ぶようにした（1a1668b）。acados と b2dzoo のイメージに adenv/ を COPY、compose.b2dzoo.yml でマウント。
+  - golden: 人間の判断で B3 の golden は作り直さず、決定の影響を受けない組は B3 の golden と一致、影響を受ける組（理由付きで列挙）は違うことを確認。共通関数は `reference_unified.npz` で固定。きれいなツリーで Python 3.8 / 3.11 とも 160 passed・2 skipped（skip は既存の条件）。compose config・make -n も通る。
+  - A4 との一致: LQR の replay は UniAD・VAD とも全フレーム一致（差 ≤ 1e-14）。
+  - 変わった結果（baseline.md の B4）: VAD acados の replay が 18 フレーム（停止中の向きの保持と、acados の warm start による伝播）。rollout の LQR がほぼ全フレーム（v[0] の上書き）。VAD LQR の rollout でフレーム 14・15 に失敗（自車が止まると LQR が v = 0 で線形化できない）。
 - [ ] B5 `plan.npz` 仕様と検証関数 — 完了条件: `docs/plan_npz_spec.md`、3 か所で共有
 - [ ] B6 構成整理（Dockerfile 移動・旧ファイル削除）— 完了条件: 全 compose の `config -q` と `verify_env.py` が通る
 - [ ] B7 Makefile 整理・`make help` 自動生成
