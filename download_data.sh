@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # pretrained uniad 
 mkdir -p ./ckpts/uniad
 BASE=https://huggingface.co/OpenDriveLab/UniAD2.0_R101_nuScenes/resolve/main

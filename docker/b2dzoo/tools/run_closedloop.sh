@@ -74,7 +74,7 @@ if [ "${CARLA_EXTERNAL:-0}" != 1 ] && [ ! -x "${CARLA_ROOT}/CarlaUE4.sh" ]; then
 fi
 
 bash "${TOOLS}/b2d_links.sh"
-cd "${B2D}"
+cd "${B2D}" || exit 1
 
 TAG="${TAG:-${ALGO}_${CONTROLLER}_${RNAME}}"
 OUT="${EVAL_ROOT}/${TAG}"

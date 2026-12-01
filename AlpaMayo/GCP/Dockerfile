@@ -22,14 +22,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # google-cloud-storage: GCS への結果書き込み
 # torchvision: 画像前処理ユーティリティ
 # scikit-learn: メトリクス計算補助
+# 「>=」はシェルのリダイレクトにならないよう引用符で囲む(囲まないと制約が無視され、"=4.40.0" などのファイルができる)
 RUN pip install --no-cache-dir \
     torchvision==0.17.0 \
-    transformers>=4.40.0 \
-    peft>=0.10.0 \
-    accelerate>=0.28.0 \
-    google-cloud-storage>=2.14.0 \
-    scikit-learn>=1.4.0 \
-    tqdm>=4.66.0
+    "transformers>=4.40.0" \
+    "peft>=0.10.0" \
+    "accelerate>=0.28.0" \
+    "google-cloud-storage>=2.14.0" \
+    "scikit-learn>=1.4.0" \
+    "tqdm>=4.66.0"
 
 # ─── アプリケーションコード ─────────────────────────────────
 # GCP_template と同じく trainer/ をモジュールとして配置
