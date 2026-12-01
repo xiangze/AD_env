@@ -14,6 +14,10 @@ E2E(UniAD/VAD)が各フレームで書き出した将来 ego 軌道を読み、�
 出力:
     --out <path.csv>   frame, a[m/s^2], delta[rad], solver_status, controller
 
+各フレームは独立に解く: 状態は毎フレーム [X, Y, psi, v] = [0, 0, 0, v_frame] から始め、
+最初の入力 [a, delta] だけを記録する(フレーム間で状態を持ち越さない)。
+v_frame は plan の 'v'、無ければ計画の最初の区間の速さ。
+
 使い方:
     python run_cosim.py --controller lqr   --plan /data/plans/uniad_plan.npz --out /out/trace.csv
     python run_cosim.py --controller acados --plan /data/plans/uniad_plan.npz --out /out/trace.csv
@@ -63,22 +67,20 @@ def main():
         ctrl = build(args.N, args.Tf, args.wheelbase)
 
     frames = load_plan(args.plan)
-    x = np.array([0.0, 0.0, 0.0, frames[0][1] or 8.0])   # [X,Y,psi,v]
     rows = []
     for i, (wp, v_meas) in enumerate(frames):
-        v_cur = v_meas if v_meas is not None else x[3]
+        # 計画は各フレームの ego 座標系(現在位置が原点、向き 0)で書かれているので、
+        # 状態も毎フレーム [0, 0, 0, v] から始める。以前は前フレームの状態を dt=Tf/N だけ進めて
+        # 持ち越していたため、2 フレーム目以降は状態と参照の座標がずれ、入力が飽和しやすかった。
+        if v_meas is None:
+            v_cur = float(plan_to_reference(wp, args.N, args.Tf, v_current=0.0)[1, 3])
+        else:
+            v_cur = float(v_meas)
         ref = plan_to_reference(wp, args.N, args.Tf, v_current=v_cur)
+        x = np.array([0.0, 0.0, 0.0, v_cur])   # [X, Y, psi, v]
         u0, status = step(ctrl, x, ref, args.N)
         a, delta = float(u0[0]), float(u0[1])
         rows.append([i, a, delta, int(status), args.controller])
-        dt = args.Tf / args.N
-        X, Y, psi, v = x
-        x = np.array([
-            X + v * np.cos(psi) * dt,
-            Y + v * np.sin(psi) * dt,
-            psi + v / args.wheelbase * np.tan(delta) * dt,
-            v + a * dt,
-        ])
         if status != 0:
             print(f"[warn] frame {i}: {args.controller} status {status}", file=sys.stderr)
 

@@ -81,6 +81,9 @@ def test_end_to_end_with_run_cosim_lqr(tmp_path):
     assert rows[0] == "frame,a_mps2,delta_rad,solver_status,controller" and len(rows) == 6
     deltas = [float(x.split(",")[2]) for x in rows[1:]]
     assert deltas[0] > 0                                  # 左に寄る計画 → 左操舵(+)
+    # 各フレームは独立に解く(状態を持ち越さない)ので、同じ計画が続けば入力も同じ
+    accels = [float(x.split(",")[1]) for x in rows[1:]]
+    assert max(deltas) - min(deltas) < 1e-9 and max(accels) - min(accels) < 1e-9
 
 
 def test_sparsedrive_format(tmp_path):
