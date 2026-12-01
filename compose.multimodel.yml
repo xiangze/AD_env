@@ -90,6 +90,10 @@ services:
         source: ./tools_cosim
         target: /workspace/SparseDrive/tools_cosim
         read_only: true
+      - type: bind                      # plan.npz の検証(adenv.plan_npz)。tools_cosim の親に置く
+        source: ./adenv
+        target: /workspace/SparseDrive/adenv
+        read_only: true
     ipc: host
     deploy:
       resources:

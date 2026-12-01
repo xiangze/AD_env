@@ -34,7 +34,11 @@
   - golden: 人間の判断で B3 の golden は作り直さず、決定の影響を受けない組は B3 の golden と一致、影響を受ける組（理由付きで列挙）は違うことを確認。共通関数は `reference_unified.npz` で固定。きれいなツリーで Python 3.8 / 3.11 とも 160 passed・2 skipped（skip は既存の条件）。compose config・make -n も通る。
   - A4 との一致: LQR の replay は UniAD・VAD とも全フレーム一致（差 ≤ 1e-14）。
   - 変わった結果（baseline.md の B4）: VAD acados の replay が 18 フレーム（停止中の向きの保持と、acados の warm start による伝播）。rollout の LQR がほぼ全フレーム（v[0] の上書き）。VAD LQR の rollout でフレーム 14・15 に失敗（自車が止まると LQR が v = 0 で線形化できない）。
-- [ ] B5 `plan.npz` 仕様と検証関数 — 完了条件: `docs/plan_npz_spec.md`、3 か所で共有
+- [x] B5 `plan.npz` 仕様と検証関数 — 完了条件: `docs/plan_npz_spec.md`、3 か所で共有
+  - 2026-12-02: 仕様 `docs/plan_npz_spec.md`（実際に使われていた形式をそのまま仕様にした。キーは `token` / `dt_wp`）、検証関数 `adenv/plan_npz.py`（`validate_plan_arrays` / `load_plan_npz` / `save_plan_npz`。NaN・原点でない先頭・形の不一致などを ValueError）。
+  - 共有している場所: extract_plan.py（書く）、navsim_plan_io.py（書く・読む）、run_cosim.py（読む）、rollout_tracking.py（読む）の 4 か所。adenv を tools_cosim の親にマウント（uniad2 / vad / sparsedrive / sparsedrivev2）、acados は /workspace/mpc/adenv にライブでマウント。
+  - 確認: 184 passed（既存テストは変更なし）。A4 の実際の plan.npz は検証を通る。replay・rollout（LQR）の出力は B5 前と同一。uniad2・vad コンテナで extract_plan.py を A4 の推論結果に対して実行し、検証を通り、既存のキーは A4 の plan と同一（dt_wp が増えただけ）。
+  - 注意: AGENTS.md の plan.npz の記述（`tokens`, `dt`）は実際のキー（`token`, `dt_wp`）と違う。AGENTS.md にはこのリポジトリで未コミットの変更があるので、エージェントは直していない。
 - [ ] B6 構成整理（Dockerfile 移動・旧ファイル削除）— 完了条件: 全 compose の `config -q` と `verify_env.py` が通る
 - [ ] B7 Makefile 整理・`make help` 自動生成
 - [ ] B8 ドキュメント一本化

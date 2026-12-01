@@ -6,7 +6,16 @@ NAVSIM の Trajectory.poses は自車(後軸中心)ローカル座標の (num_po
 既定は 0.5 s 間隔 × 8 点(4 秒)。run_cosim.py / rollout_tracking.py の waypoints は同じ [前, 左] で、
 先頭に現在位置 (0,0) を足した (num_poses+1, 2)。
 """
+import os
+import sys
+
 import numpy as np
+
+# adenv/ はリポジトリのルート(コンテナでは tools_cosim の親ディレクトリにマウント)にある
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from adenv.plan_npz import load_plan_npz, save_plan_npz  # noqa: E402
 
 
 def poses_to_plan_npz(path, tokens, poses, speeds, dt=0.5, extra=None):
@@ -16,8 +25,9 @@ def poses_to_plan_npz(path, tokens, poses, speeds, dt=0.5, extra=None):
         raise ValueError(f"poses must be (T, K, 3), got {poses.shape}")
     T = len(poses)
     wps = np.concatenate([np.zeros((T, 1, 2)), poses[:, :, :2]], axis=1)
-    np.savez(path, waypoints=wps, v=np.asarray(speeds, dtype=np.float64), token=np.asarray(tokens),
-             command=np.full(T, -1), poses=poses, dt_wp=dt, **(extra or {}))
+    # docs/plan_npz_spec.md に従って検証してから保存する
+    save_plan_npz(path, waypoints=wps, v=np.asarray(speeds, dtype=np.float64), token=np.asarray(tokens),
+                  command=np.full(T, -1, dtype=np.int64), dt_wp=dt, poses=poses, **(extra or {}))
     return wps
 
 
@@ -29,8 +39,10 @@ def load_tracked(path):
 
 def load_plan_poses(path):
     """plan npz から {token: (K,3) poses}(NAVSIM 由来なら元の heading を含む)。"""
-    d = np.load(path, allow_pickle=True)
-    if "poses" in d:
+    d = load_plan_npz(path)   # docs/plan_npz_spec.md に従って検証
+    if d["token"] is None:
+        raise ValueError("plan.npz: %s has no 'token' (needed to match NAVSIM scenes)" % (path,))
+    if d["poses"] is not None:
         P = d["poses"]
     else:   # heading が無ければ軌道の向きから作る
         xy = d["waypoints"][:, 1:, :]

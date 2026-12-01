@@ -46,6 +46,7 @@ services:
       - ${HOST_CKPT_DIR:-/mnt/ckpts}/sparsedrivev2:/workspace/SparseDriveV2/ckpt:${SV2_CKPT_MODE:-ro}
       # 協調シミュレーション(navsim_cosim.py: 計画の書き出し / 追従後軌道の PDM 再採点)
       - ./tools_cosim:/workspace/tools_cosim:ro
+      - ./adenv:/workspace/adenv:ro   # plan.npz の検証(adenv.plan_npz)
       # 開発用: AD_env の submodule (./SparseDriveV2) をソースとして使う場合はコメント解除。
       #   イメージ内の CUDA ops は隠れるが、entrypoint が初回起動時に自動ビルドする。
       #   その場合 ckpt/ exp/ のマウントは submodule 内に重なる (ホスト側に空ディレクトリが作られる)。

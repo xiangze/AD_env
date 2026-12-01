@@ -17,6 +17,8 @@ UniAD・VAD の上流コードは変更しない。どちらも tools/test.py �
   v         : (T,) float  最初の区間から推定した現在速度 [m/s]
   token     : (T,) str    nuScenes sample token(UniAD のみ。無ければ空文字)
   command   : (T,) int    走行コマンド(0:右 1:左 2:直進。取れなければ -1)
+  dt_wp     : float       計画点の間隔 [s](--dt)
+  仕様と検証: docs/plan_npz_spec.md / adenv.plan_npz
 
 座標系: nuScenes の UniAD/VAD/SparseDrive は LiDAR 座標系 [x 右, y 前] で軌道を出すので、既定 --frame lidar で
 [前, 左] = [y, -x] に変換する。すでに [前, 左] の場合は --frame ego。
@@ -25,10 +27,17 @@ UniAD・VAD の上流コードは変更しない。どちらも tools/test.py �
 """
 import argparse
 import io
+import os
 import pickle
 import sys
 
 import numpy as np
+
+# adenv/ はリポジトリのルート(コンテナでは tools_cosim の親ディレクトリにマウント)にある
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from adenv.plan_npz import save_plan_npz  # noqa: E402
 
 
 def _load_pickle(path):
@@ -117,7 +126,9 @@ def main(argv=None):
     lens = {len(w) for w in wps}
     if len(lens) != 1:
         sys.exit(f"軌道長がそろっていません: {sorted(lens)}")
-    np.savez(a.out, waypoints=np.stack(wps), v=np.asarray(vs), token=np.asarray(toks), command=np.asarray(cmds))
+    # docs/plan_npz_spec.md に従って検証してから保存する
+    save_plan_npz(a.out, waypoints=np.stack(wps), v=np.asarray(vs), token=np.asarray(toks),
+                  command=np.asarray(cmds, dtype=np.int64), dt_wp=a.dt, require_origin=not a.no_origin)
     print(f"[extract_plan] {kind}: {len(wps)} frames, {wps[0].shape[0]} points/frame -> {a.out}")
 
 

@@ -30,5 +30,10 @@ services:
         source: ./tools_cosim
         target: /workspace/tools_cosim
         read_only: true
+      # adenv(参照軌道生成・plan.npz の検証)。イメージに COPY した版より優先して使う(再ビルド不要)
+      - type: bind
+        source: ./adenv
+        target: /workspace/mpc/adenv
+        read_only: true
     working_dir: /workspace/mpc
     command: sleep infinity

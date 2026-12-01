@@ -77,6 +77,7 @@ services:
       - ${HOST_DATA_ROOT:-./data}/infos/uniad:/workspace/UniAD/data/infos
       - ${HOST_DATA_ROOT:-./data}/others:/workspace/UniAD/data/others
       - ./tools_cosim:/workspace/UniAD/tools_cosim:ro
+      - ./adenv:/workspace/UniAD/adenv:ro   # plan.npz の検証(adenv.plan_npz)
     environment:
       # GPU は NVIDIA_VISIBLE_DEVICES でコンテナ単位に割り当てる(ホストの番号。scripts/gpu_layout.py)
       - NVIDIA_VISIBLE_DEVICES=${GPU_UNIAD2:-0}
@@ -231,6 +232,7 @@ services:
         - ${HOST_CKPT_DIR:-./ckpts}/vad:/workspace/VAD/ckpts
         - ./work_dirs/vad:/workspace/VAD/work_dirs
         - ./tools_cosim:/workspace/VAD/tools_cosim:ro
+        - ./adenv:/workspace/VAD/adenv:ro   # plan.npz の検証(adenv.plan_npz)
         # prepare_data.sh(make prep-vad)が作る vad_*.pkl。compose.multimodel.yml と同じ場所
         - ${HOST_DATA_ROOT:-./data}/infos/vad:/workspace/VAD/data/infos
       ipc: host

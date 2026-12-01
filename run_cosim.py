@@ -25,6 +25,8 @@ v_frame は plan の 'v'、無ければ計画の最初の区間の速さ。
 import argparse, csv, json, sys
 import numpy as np
 
+from adenv.plan_npz import load_plan_npz
+
 
 def load_backend(controller):
     """制御器に応じて必要なモジュールだけ遅延 import する。
@@ -39,14 +41,15 @@ def load_backend(controller):
 
 
 def load_plan(path):
+    """[(waypoints (M+1,2), v or None), ...] と計画点の間隔 dt_wp を返す(npz に無ければ 0.5、JSON は None)。
+    npz は docs/plan_npz_spec.md に従って検証する(合わなければ ValueError)。"""
     if path.endswith(".npz"):
-        d = np.load(path, allow_pickle=True)
-        wp = d["waypoints"]
-        v0 = d["v"] if "v" in d else None
-        return [(wp[i], None if v0 is None else float(v0[i])) for i in range(len(wp))]
+        p = load_plan_npz(path)
+        wp, v0 = p["waypoints"], p["v"]
+        return [(wp[i], None if v0 is None else float(v0[i])) for i in range(len(wp))], p["dt_wp"]
     with open(path) as f:
         frames = json.load(f)
-    return [(np.asarray(fr["waypoints"], float), fr.get("v")) for fr in frames]
+    return [(np.asarray(fr["waypoints"], float), fr.get("v")) for fr in frames], None
 
 
 def main():
@@ -57,7 +60,8 @@ def main():
     p.add_argument("--N", type=int, default=20)
     p.add_argument("--Tf", type=float, default=3.0)
     p.add_argument("--wheelbase", type=float, default=2.9)
-    p.add_argument("--dt-wp", type=float, default=0.5, help="計画点の間隔 [s](UniAD/VAD/B2D は 0.5)")
+    p.add_argument("--dt-wp", type=float, default=None,
+                   help="計画点の間隔 [s]。省略時は plan.npz の dt_wp、それも無ければ 0.5(UniAD/VAD/B2D/NAVSIM)")
     args = p.parse_args()
 
     build, plan_to_reference, step = load_backend(args.controller)
@@ -67,7 +71,9 @@ def main():
     else:
         ctrl = build(args.N, args.Tf, args.wheelbase)
 
-    frames = load_plan(args.plan)
+    frames, dt_file = load_plan(args.plan)
+    if args.dt_wp is None:
+        args.dt_wp = dt_file if dt_file is not None else 0.5
     rows = []
     for i, (wp, v_meas) in enumerate(frames):
         # 計画は各フレームの ego 座標系(現在位置が原点、向き 0)で書かれているので、

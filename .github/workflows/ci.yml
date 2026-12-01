@@ -2,6 +2,7 @@
 #   - pytest: scripts/tests と closedloop/tests（サブモジュール無しで通る。Bench2DriveZoo の
 #             pid_controller.py は closedloop/tests/_upstream/ のコピーを使う）
 #             tests/test_golden_plan_to_reference.py（参照軌道生成 4 実装の golden。B3）
+#             tests/test_plan_npz.py（plan.npz の仕様と検証関数。B5）
 #   - compose: docker-compose.yml と各 compose.*.yml の重ね合わせを .env.example で検証
 #   - make -n: 主なターゲットの dry-run
 #   - shellcheck / hadolint: バージョン固定の公式イメージで実行
@@ -31,7 +32,7 @@ jobs:
       - name: deps
         run: pip install "numpy<2" scipy pytest pyyaml
       - name: pytest
-        run: python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py
+        run: python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py
 
   static:
     runs-on: ubuntu-22.04

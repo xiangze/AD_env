@@ -34,6 +34,7 @@ for _p in (os.environ.get("MPC_DIR", "/workspace/mpc"),
         sys.path.insert(0, _p)
 
 from adenv.control import PlanCurve, plan_reference  # noqa: E402  (リポジトリのルート / /workspace/mpc にある)
+from adenv.plan_npz import load_plan_npz  # noqa: E402
 
 A_BOUNDS = (-4.0, 2.0)      # lqr_tracker / uniad_vad_acados_mpc と同じ
 DELTA_MAX = 0.6
@@ -108,7 +109,8 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     ap.add_argument("--csv", default=None)
     ap.add_argument("--controller", choices=["lqr", "acados"], default="lqr")
-    ap.add_argument("--dt-wp", type=float, default=0.5, help="計画点の間隔 [s]")
+    ap.add_argument("--dt-wp", type=float, default=None,
+                    help="計画点の間隔 [s]。省略時は plan.npz の dt_wp、それも無ければ 0.5")
     ap.add_argument("--dt-ctrl", type=float, default=0.1, help="制御周期 [s]")
     ap.add_argument("--N", type=int, default=20, help="追従器の予測ステップ数")
     ap.add_argument("--Tf", type=float, default=2.0, help="追従器の予測時間 [s](計画長とは別)")
@@ -116,13 +118,14 @@ def main(argv=None):
     ap.add_argument("--limit", type=int, default=0, help="先頭から何フレームだけ処理するか(0 = 全部)")
     a = ap.parse_args(argv)
 
-    d = np.load(a.plan, allow_pickle=True)
-    wps = d["waypoints"]
+    # docs/plan_npz_spec.md に従って検証する(先頭が原点でない・NaN などは ValueError)
+    p = load_plan_npz(a.plan)
+    if a.dt_wp is None:
+        a.dt_wp = p["dt_wp"]   # plan.npz に無ければ 0.5
+    wps = p["waypoints"]
     T = len(wps) if a.limit <= 0 else min(a.limit, len(wps))
-    v_all = d["v"] if "v" in d else np.full(len(wps), np.nan)
-    tokens = d["token"] if "token" in d else np.asarray([str(i) for i in range(len(wps))])
-    if not np.allclose(wps[:, 0], 0.0, atol=1e-6):
-        sys.exit("waypoints の先頭が現在位置 (0,0) ではありません(extract_plan.py を --no-origin なしで実行してください)")
+    v_all = p["v"] if p["v"] is not None else np.full(len(wps), np.nan)
+    tokens = p["token"] if p["token"] is not None else np.asarray([str(i) for i in range(len(wps))])
 
     ctrl, step_fn = make_controller(a.controller, a.N, a.Tf, a.wheelbase)
     res = {k: [] for k in ("tracked", "plan", "err_max", "err_mean", "err_final", "fails", "sat_delta", "sat_accel")}
