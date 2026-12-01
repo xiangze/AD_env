@@ -4,6 +4,7 @@
 !closedloop/
 !e2e_mpc_bridge/
 !lqr_tracker.py
+!adenv/
 !Bench2DriveZoo/
 !Hydra-NeXt/
 !Bench2Drive/

@@ -75,6 +75,7 @@ services:
       - ./closedloop:/workspace/ad_closedloop:ro
       - ./e2e_mpc_bridge:/workspace/ad_control/e2e_mpc_bridge:ro
       - ./lqr_tracker.py:/workspace/ad_control/lqr_tracker.py:ro
+      - ./adenv:/workspace/ad_control/adenv:ro   # 参照軌道生成(adenv.control)
 
   b2d-hydranext:
     <<: *b2d-common
@@ -93,6 +94,7 @@ services:
       - ./closedloop:/workspace/ad_closedloop:ro
       - ./e2e_mpc_bridge:/workspace/ad_control/e2e_mpc_bridge:ro
       - ./lqr_tracker.py:/workspace/ad_control/lqr_tracker.py:ro
+      - ./adenv:/workspace/ad_control/adenv:ro   # 参照軌道生成(adenv.control)
 
   # Standalone CARLA server (CARLA_EXTERNAL=1). Same image and CARLA binaries as the agents.
   # With the default in-container mode the evaluator restarts CARLA after a crash by itself;

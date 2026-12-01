@@ -12,6 +12,8 @@ import numpy as np
 import casadi as ca
 from acados_template import AcadosModel, AcadosOcp, AcadosOcpSolver
 
+from adenv.control import plan_reference
+
 
 # ── 1. 車両モデル(運動学自転車モデル) ─────────────────────────────
 def kinematic_bicycle_model(L: float = 2.9) -> AcadosModel:
@@ -81,25 +83,14 @@ def build_solver(N: int = 20, Tf: float = 3.0) -> AcadosOcpSolver:
 
 # ── 3. プランナ出力(waypoints)→ 参照状態列への変換 ────────────────
 def plan_to_reference(waypoints_xy: np.ndarray, N: int, Tf: float,
-                      v_current: float) -> np.ndarray:
+                      v_current: float, dt_wp: float = 0.5) -> np.ndarray:
     """
-    waypoints_xy: (M, 2) 現在 ego 座標系での将来位置 [m](UniAD/VAD の出力)
-    返り値: (N+1, 4) の参照状態 [X, Y, psi, v]。MPC のシューティング節点に合わせて補間。
+    waypoints_xy: (M+1, 2) 現在 ego 座標系 [X 前, Y 左] の計画点 [m]。先頭は現在位置 (0, 0)、間隔 dt_wp [s]
+                  (UniAD / VAD / Bench2Drive は 0.5 s)
+    返り値: (N+1, 4) の参照状態 [X, Y, psi, v]。0〜Tf(予測ホライズン)を N 等分した時刻の値。
+    実装は adenv.control.plan_reference(全追従器で共通。挙動は docs/reference_diff.md の「決定」)。
     """
-    M = waypoints_xy.shape[0]
-    t_plan = np.linspace(0.0, Tf, M)
-    t_mpc  = np.linspace(0.0, Tf, N + 1)
-
-    X = np.interp(t_mpc, t_plan, waypoints_xy[:, 0])
-    Y = np.interp(t_mpc, t_plan, waypoints_xy[:, 1])
-
-    dX = np.gradient(X, t_mpc)
-    dY = np.gradient(Y, t_mpc)
-    psi = np.arctan2(dY, dX)
-    v   = np.sqrt(dX**2 + dY**2)
-    v[0] = v_current
-
-    return np.stack([X, Y, psi, v], axis=1)
+    return plan_reference(waypoints_xy, dt_wp, N, Tf, v_current)
 
 
 # ── 4. 1 制御周期の実行 ────────────────────────────────────────────

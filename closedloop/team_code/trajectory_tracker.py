@@ -50,6 +50,8 @@ for _p in (_AD_CONTROL_ROOT, os.path.join(_AD_CONTROL_ROOT, "e2e_mpc_bridge", "m
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.append(_p)
 
+from adenv.control import plan_reference  # noqa: E402  (adenv/ is under AD_CONTROL_ROOT)
+
 CONTROLLERS = ("pid", "lqr", "simple", "acados")
 LONGITUDINAL = ("pid", "model")
 
@@ -67,21 +69,14 @@ def b2d_to_mpc(points_xy: np.ndarray) -> np.ndarray:
 def plan_to_reference(waypoints_xy: np.ndarray, n: int, wp_dt: float, v_now: float) -> Tuple[np.ndarray, float]:
     """Plan waypoints (B2D frame) -> reference (n+1, 4) [X, Y, psi, v] on a uniform time grid.
 
-    Adds the current position (0, 0) at t=0, so M waypoints cover Tf = M * wp_dt.
+    Adds the current position (0, 0) at t=0, so M waypoints cover Tf = M * wp_dt (the horizon).
+    The reference itself is adenv.control.plan_reference (shared by all trackers; behaviour in
+    docs/reference_diff.md). Non-finite waypoints raise ValueError (the caller falls back to PID).
     """
     wp = b2d_to_mpc(waypoints_xy)
     pts = np.vstack([np.zeros((1, 2)), wp])
     tf = wp_dt * (len(pts) - 1)
-    t_plan = np.linspace(0.0, tf, len(pts))
-    t_ref = np.linspace(0.0, tf, n + 1)
-    x = np.interp(t_ref, t_plan, pts[:, 0])
-    y = np.interp(t_ref, t_plan, pts[:, 1])
-    dx = np.gradient(x, t_ref)
-    dy = np.gradient(y, t_ref)
-    psi = np.unwrap(np.arctan2(dy, dx))
-    v = np.hypot(dx, dy)
-    v[0] = v_now
-    return np.stack([x, y, psi, v], axis=1), tf
+    return plan_reference(pts, wp_dt, n, tf, v_now), tf
 
 
 class TrajectoryTracker:

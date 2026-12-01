@@ -14,11 +14,13 @@ acados MPC の軽量代替。拘束は扱えないが、C コード生成やビ�
 
 インターフェースは uniad_vad_acados_mpc と揃える:
     build_tracker(...) -> tracker
-    plan_to_reference(...)   # acados 版と同一(こちらにも用意)
+    plan_to_reference(...)   # adenv.control.plan_reference(acados 版と共通)
     step(tracker, x0, ref, N) -> (u0=[a,delta], status)
 """
 import numpy as np
 from scipy.linalg import solve_discrete_are
+
+from adenv.control import plan_reference
 
 
 class LQRTracker:
@@ -92,19 +94,9 @@ def build_tracker(N=20, Tf=3.0, L=2.9):
     return LQRTracker(L=L, Tf=Tf, N=N)
 
 
-def plan_to_reference(waypoints_xy, N, Tf, v_current):
-    """acados 版と同一(時間再サンプリング + 向き・速度の導出)。"""
-    M = waypoints_xy.shape[0]
-    t_plan = np.linspace(0.0, Tf, M)
-    t_mpc = np.linspace(0.0, Tf, N + 1)
-    X = np.interp(t_mpc, t_plan, waypoints_xy[:, 0])
-    Y = np.interp(t_mpc, t_plan, waypoints_xy[:, 1])
-    dX = np.gradient(X, t_mpc)
-    dY = np.gradient(Y, t_mpc)
-    psi = np.arctan2(dY, dX)
-    v = np.sqrt(dX ** 2 + dY ** 2)
-    v[0] = v_current
-    return np.stack([X, Y, psi, v], axis=1)
+def plan_to_reference(waypoints_xy, N, Tf, v_current, dt_wp=0.5):
+    """acados 版と同じ参照(adenv.control.plan_reference)。waypoints は先頭が原点、間隔 dt_wp [s]。"""
+    return plan_reference(waypoints_xy, dt_wp, N, Tf, v_current)
 
 
 def step(tracker, x0, ref, N):

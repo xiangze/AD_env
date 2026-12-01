@@ -1,5 +1,7 @@
-# Dockerfile.acados が COPY するのは次の 3 つだけ
+# Dockerfile.acados が COPY するのは次のものだけ
 *
 !uniad_vad_acados_mpc.py
 !run_cosim.py
 !lqr_tracker.py
+!adenv/
+**/__pycache__

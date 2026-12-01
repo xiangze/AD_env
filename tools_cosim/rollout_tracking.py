@@ -33,6 +33,8 @@ for _p in (os.environ.get("MPC_DIR", "/workspace/mpc"),
     if os.path.isdir(_p) and _p not in sys.path:
         sys.path.insert(0, _p)
 
+from adenv.control import PlanCurve, plan_reference  # noqa: E402  (リポジトリのルート / /workspace/mpc にある)
+
 A_BOUNDS = (-4.0, 2.0)      # lqr_tracker / uniad_vad_acados_mpc と同じ
 DELTA_MAX = 0.6
 
@@ -41,49 +43,9 @@ def _wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
 
 
-class PlanCurve:
-    """計画点 (M+1,2) を時間の関数として補間する。終点より先は最後の区間の速度で外挿。"""
-
-    def __init__(self, pts, dt_wp):
-        self.p = np.asarray(pts, dtype=np.float64)
-        self.t = np.arange(len(self.p)) * dt_wp
-        self.v_last = (self.p[-1] - self.p[-2]) / dt_wp if len(self.p) > 1 else np.zeros(2)
-
-    def pos(self, tq):
-        tq = np.asarray(tq, dtype=np.float64)
-        x = np.interp(tq, self.t, self.p[:, 0])
-        y = np.interp(tq, self.t, self.p[:, 1])
-        beyond = tq > self.t[-1]
-        if beyond.any():
-            dt = tq[beyond] - self.t[-1]
-            x[beyond] = self.p[-1, 0] + self.v_last[0] * dt
-            y[beyond] = self.p[-1, 1] + self.v_last[1] * dt
-        return np.stack([x, y], axis=1)
-
-    def heading_at(self, tq, fallback=0.0):
-        h = 1e-2
-        d = self.pos(np.asarray(tq) + h) - self.pos(np.maximum(np.asarray(tq) - h, 0.0))
-        sp = np.hypot(d[:, 0], d[:, 1])
-        psi = np.arctan2(d[:, 1], d[:, 0])
-        psi[sp < 1e-4] = fallback
-        return psi
-
-
-def reference(curve, t0, N, Tf, psi_now):
-    """時刻 t0 から Tf 先までの参照 (N+1, 4) [X, Y, psi, v]。psi は現在の向きの近くに巻き直す。"""
-    tq = t0 + np.linspace(0.0, Tf, N + 1)
-    P = curve.pos(tq)
-    dX = np.gradient(P[:, 0], tq)
-    dY = np.gradient(P[:, 1], tq)
-    v = np.hypot(dX, dY)
-    psi = np.arctan2(dY, dX)
-    # 停止・極低速の区間は向きが定まらないので直前の値を使う
-    for k in range(len(psi)):
-        if v[k] < 0.05:
-            psi[k] = psi[k - 1] if k > 0 else psi_now
-    psi = np.unwrap(psi)
-    psi += 2 * np.pi * np.round((psi_now - psi[0]) / (2 * np.pi))
-    return np.stack([P[:, 0], P[:, 1], psi, v], axis=1)
+def reference(curve, t0, N, Tf, psi_now, v_now=None):
+    """時刻 t0 から Tf 先までの参照 (N+1, 4) [X, Y, psi, v](adenv.control.plan_reference。全追従器で共通)。"""
+    return plan_reference(curve, None, N, Tf, v_now, t0=t0, psi_now=psi_now)
 
 
 def bicycle(x, u, L, dt, substeps=5):
@@ -118,7 +80,7 @@ def rollout_one(pts, v0, ctrl, step_fn, *, dt_wp, dt_ctrl, N, Tf, L):
     poses, fails, sat_d, sat_a = [], 0, 0, 0
     for k in range(n_steps):
         t = k * dt_ctrl
-        ref = reference(curve, t, N, Tf, x[2])
+        ref = reference(curve, t, N, Tf, x[2], v_now=x[3])
         try:
             u, status = step_fn(ctrl, x, ref, N)
             u = np.asarray(u, dtype=np.float64)

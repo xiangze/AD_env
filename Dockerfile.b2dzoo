@@ -105,6 +105,7 @@ RUN test -f /workspace/Bench2Drive/leaderboard/leaderboard/leaderboard_evaluator
     && install -d -o ${USER_UID} -g ${USER_GID} /workspace/Bench2Drive/leaderboard/team_code
 COPY --chown=${USER_UID}:${USER_GID} e2e_mpc_bridge/ /workspace/ad_control/e2e_mpc_bridge/
 COPY --chown=${USER_UID}:${USER_GID} lqr_tracker.py  /workspace/ad_control/
+COPY --chown=${USER_UID}:${USER_GID} adenv/          /workspace/ad_control/adenv/
 COPY --chown=${USER_UID}:${USER_GID} closedloop/     /workspace/ad_closedloop/
 
 # ---- optional: acados (B2D_CONTROLLER=acados) --------------------------------

@@ -57,6 +57,7 @@ def main():
     p.add_argument("--N", type=int, default=20)
     p.add_argument("--Tf", type=float, default=3.0)
     p.add_argument("--wheelbase", type=float, default=2.9)
+    p.add_argument("--dt-wp", type=float, default=0.5, help="計画点の間隔 [s](UniAD/VAD/B2D は 0.5)")
     args = p.parse_args()
 
     build, plan_to_reference, step = load_backend(args.controller)
@@ -73,10 +74,10 @@ def main():
         # 状態も毎フレーム [0, 0, 0, v] から始める。以前は前フレームの状態を dt=Tf/N だけ進めて
         # 持ち越していたため、2 フレーム目以降は状態と参照の座標がずれ、入力が飽和しやすかった。
         if v_meas is None:
-            v_cur = float(plan_to_reference(wp, args.N, args.Tf, v_current=0.0)[1, 3])
+            v_cur = float(plan_to_reference(wp, args.N, args.Tf, v_current=0.0, dt_wp=args.dt_wp)[1, 3])
         else:
             v_cur = float(v_meas)
-        ref = plan_to_reference(wp, args.N, args.Tf, v_current=v_cur)
+        ref = plan_to_reference(wp, args.N, args.Tf, v_current=v_cur, dt_wp=args.dt_wp)
         x = np.array([0.0, 0.0, 0.0, v_cur])   # [X, Y, psi, v]
         u0, status = step(ctrl, x, ref, args.N)
         a, delta = float(u0[0]), float(u0[1])

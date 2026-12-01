@@ -85,5 +85,7 @@ def reference(name, case, n=20):
             ref, _tf_out = mod.plan_to_reference(mpc_to_b2d(pts[1:]), n, dt, v_now)
             return np.asarray(ref, dtype=np.float64)
         if name == "rollout":
-            return np.asarray(mod.reference(mod.PlanCurve(pts, dt), 0.0, n, tf, 0.0), dtype=np.float64)
+            # rollout_one() passes the current speed x[3] (= v_now at t=0) since B4
+            kw = {"v_now": v_now} if "v_now" in mod.reference.__code__.co_varnames else {}
+            return np.asarray(mod.reference(mod.PlanCurve(pts, dt), 0.0, n, tf, 0.0, **kw), dtype=np.float64)
     raise ValueError(name)
