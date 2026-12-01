@@ -21,7 +21,9 @@
   - GitHub Actions 上ではまだ動かしていない（push していない）。
   - `closedloop/tests` は Bench2DriveZoo サブモジュールに依存していて収集で落ちるので、CI の pytest には入れていない。B2 で自己完結にしたら ci.yml に足す。
   - 直した lint の指摘: AlpaMayo/GCP/Dockerfile の `>=` に引用符がなく、シェルのリダイレクトになってバージョン制約が無視されていた（hadolint SC2261）。ほかに shellcheck の小さな指摘 3 ファイル。
-- [ ] B2 `closedloop/tests` の自己完結化 — 完了条件: サブモジュール無しで pytest が通る
+- [x] B2 `closedloop/tests` の自己完結化 — 完了条件: サブモジュール無しで pytest が通る
+  - 2026-12-02: 依存していたのは Bench2DriveZoo の `team_code/pid_controller.py` だけ。サブモジュールが固定している SHA（498c1f7）のファイルを改変せずに `closedloop/tests/_upstream/` に置き、出典・SHA・sha256・ライセンス（CC BY-NC-ND 4.0）は `NOTICE.md` に書いた（人間の判断で「改変しないコピーを置く」を選択）。サブモジュールがあるときは上流のファイルを使う。
+  - 確認: git archive したきれいなツリー（サブモジュール無し）で、Python 3.8 / 3.11 とも `pytest scripts/tests closedloop/tests` が 47 passed・2 skipped（skip は既存の「docker compose が無い」条件）。ホストでは 49 passed。ci.yml の pytest に closedloop/tests を追加。
 - [ ] B3 参照値生成の golden テスト — 4 実装（uniad_vad_acados_mpc / lqr_tracker / trajectory_tracker / rollout_tracking）/ 完了条件: 現状の出力を固定、差分を `docs/reference_diff.md` に記述。**どれを正とするかは人間が決める → ここで止まる**
 - [ ] B4 共通パッケージ `adenv/control` 抽出 — 完了条件: B3 の golden が全部通る、A4 の結果が一致
 - [ ] B5 `plan.npz` 仕様と検証関数 — 完了条件: `docs/plan_npz_spec.md`、3 か所で共有
