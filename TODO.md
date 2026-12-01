@@ -24,7 +24,11 @@
 - [x] B2 `closedloop/tests` の自己完結化 — 完了条件: サブモジュール無しで pytest が通る
   - 2026-12-02: 依存していたのは Bench2DriveZoo の `team_code/pid_controller.py` だけ。サブモジュールが固定している SHA（498c1f7）のファイルを改変せずに `closedloop/tests/_upstream/` に置き、出典・SHA・sha256・ライセンス（CC BY-NC-ND 4.0）は `NOTICE.md` に書いた（人間の判断で「改変しないコピーを置く」を選択）。サブモジュールがあるときは上流のファイルを使う。
   - 確認: git archive したきれいなツリー（サブモジュール無し）で、Python 3.8 / 3.11 とも `pytest scripts/tests closedloop/tests` が 47 passed・2 skipped（skip は既存の「docker compose が無い」条件）。ホストでは 49 passed。ci.yml の pytest に closedloop/tests を追加。
-- [ ] B3 参照値生成の golden テスト — 4 実装（uniad_vad_acados_mpc / lqr_tracker / trajectory_tracker / rollout_tracking）/ 完了条件: 現状の出力を固定、差分を `docs/reference_diff.md` に記述。**どれを正とするかは人間が決める → ここで止まる**
+- [x] B3 参照値生成の golden テスト — 4 実装（uniad_vad_acados_mpc / lqr_tracker / trajectory_tracker / rollout_tracking）/ 完了条件: 現状の出力を固定、差分を `docs/reference_diff.md` に記述。**どれを正とするかは人間が決める → ここで止まる**
+  - 2026-12-02: 4 実装の現在の出力を golden に固定（`tests/golden/reference_{acados_mpc,lqr,b2d,rollout}.npz`、13 ケース。生成は `tests/golden/make_golden.py` を 1 回だけ）。テストは `tests/test_golden_plan_to_reference.py`（rtol=1e-6, atol=1e-9）。CI の pytest に追加。
+  - 確認: きれいなツリーで Python 3.8 / 3.11 とも 100 passed・2 skipped（casadi・acados 無し）。acados コンテナ（本物の casadi、numpy 2.2）でも golden と全ケース一致。
+  - 差分は `docs/reference_diff.md`。acados_mpc と lqr は同一。違いは v[0] の扱い、ψ の unwrap、停止中の ψ、計画より長い Tf の扱い、NaN の広がり方。
+  - **質問（B4 の前に人間が決める）:** `docs/reference_diff.md` の「決めてほしいこと」1〜5（v[0]、ψ の unwrap、停止中の ψ、計画より長い Tf、NaN）。決まるまで B4 には進まない。
 - [ ] B4 共通パッケージ `adenv/control` 抽出 — 完了条件: B3 の golden が全部通る、A4 の結果が一致
 - [ ] B5 `plan.npz` 仕様と検証関数 — 完了条件: `docs/plan_npz_spec.md`、3 か所で共有
 - [ ] B6 構成整理（Dockerfile 移動・旧ファイル削除）— 完了条件: 全 compose の `config -q` と `verify_env.py` が通る
