@@ -39,7 +39,13 @@
   - 共有している場所: extract_plan.py（書く）、navsim_plan_io.py（書く・読む）、run_cosim.py（読む）、rollout_tracking.py（読む）の 4 か所。adenv を tools_cosim の親にマウント（uniad2 / vad / sparsedrive / sparsedrivev2）、acados は /workspace/mpc/adenv にライブでマウント。
   - 確認: 184 passed（既存テストは変更なし）。A4 の実際の plan.npz は検証を通る。replay・rollout（LQR）の出力は B5 前と同一。uniad2・vad コンテナで extract_plan.py を A4 の推論結果に対して実行し、検証を通り、既存のキーは A4 の plan と同一（dt_wp が増えただけ）。
   - 注意: AGENTS.md の plan.npz の記述（`tokens`, `dt`）は実際のキー（`token`, `dt_wp`）と違う。AGENTS.md にはこのリポジトリで未コミットの変更があるので、エージェントは直していない。
-- [ ] B6 構成整理（Dockerfile 移動・旧ファイル削除）— 完了条件: 全 compose の `config -q` と `verify_env.py` が通る
+- [x] B6 構成整理（Dockerfile 移動・旧ファイル削除）— 完了条件: 全 compose の `config -q` と `verify_env.py` が通る
+  - 2026-12-02（人間の判断: restructure.sh の計画どおりに移す、削除は「参照の無い Docker/Makefile」「tools_cosim/dump_plan.py」「旧 Hydra-NeXt 閉ループ一式」、verify_env はビルド済みイメージで代用）。
+  - 削除（f14751e）: Dockerfile.closedloop と compose の hydranext / carla-server、eval-closedloop-legacy など。Dockerfile.uniad、Makefile.multimodel、Makefile.sparsedrive。**tools_cosim/dump_plan.py は git で追跡されていなかったので消していない**（消すと戻せないので再確認待ち。今は src/tools_cosim/dump_plan.py）。
+  - 移動（1ad42cc）: docker/<name>.Dockerfile、compose/、make/*.mk、src/control/、src/tools_cosim/、src/adenv/、scripts/、docs/、requirements/。compose はすべて `--project-directory .` で呼ぶ（config で確認: context もマウント元もルート基準）。未追跡のファイルは動かしていない。`.env` は触っていない。
+  - 確認: compose config 6 通り、make -n、shellcheck、hadolint が通る。きれいなツリーで Python 3.8 / 3.11 とも 182 passed・2 skipped。make -f Makefile.runs check も通る。acados の replay・rollout 8 ファイルが移動前と同一。uniad2・vad コンテナで extract_plan.py の出力が B5 と同一。make prep-uniad / prep-vad は読み飛ばし（info は不変）。
+  - verify_env.py の代わり: 移した Dockerfile でビルド済みのイメージを再ビルド。base はキャッシュで同一、acados は新しい adenv を含めて成功。uniad2・vad は別ビルダーで作られていてキャッシュが無く作り直しになった（成功。uniad2:b6-test / vad:b6-test として残し、:latest は基準値を取った元のイメージに戻した）。algengine はキャッシュ無しだと mmcv の _ext の import で失敗する既存の問題があり、uniad2 と同じ修正（cd /tmp）で algengine:b6-test のビルドと GPU での import を確認（algengine:latest は置き換えていない）。b2dzoo・sparsedrivev2・sparsedrive・simengine は未ビルドのまま（A1 と同じ）。
+  - 残り: AGENTS.md のパスの記述（compose.<x>.yml、run_cosim.py、tools_cosim/ など）は古い。AGENTS.md にはこのリポジトリで未コミットの変更があるので、エージェントは直していない。.env に COMPOSE_FILE を書いている場合は compose/ 付きのパスに直す必要がある。
 - [ ] B7 Makefile 整理・`make help` 自動生成
 - [ ] B8 ドキュメント一本化
 
