@@ -69,3 +69,23 @@
   - A2（UniAD）とは L2 の定義（時刻の取り方・平均の取り方）が違うので、数値をそのまま比べないこと。
   - 1 回目の実行で `prepare_data.sh vad` が `/mnt/data/infos/vad/vad_nuscenes_infos_temporal_{train,val}.pkl` を**作り直して上書きした**（22:15）。`_pkl_version` がコンテナ未起動だと `unknown` を返すため（`prepare_mini_data.sh` と同じバグ）。新しいファイルも v1.0-mini・81 サンプルで、バイト数は元と同じ。
   - 1 回しか走らせていない（揺れ幅は未計測）。
+
+## A4 計画の書き出し + LQR 追従 — 2026-12-01
+- commit: 1ece0a8 + Makefile.acados の変更（export-plan-vad から `--eval` を外した。このあとコミット）
+- コマンド: `make export-plan-uniad` → `make export-plan-vad` → `make cosim-uniad-lqr` → `make cosim-vad-lqr` → `summarize_cosim.py /out`（N=20, Tf=3.0, wheelbase=2.9）
+- データ: v1.0-mini val（2 シーン / 81 フレーム）
+- plan.npz: どちらも `waypoints (81, 7, 2)`, `v`, `token`, `command`（先頭の点は原点）
+- 指標（LQR, 制約 a ∈ [-4, 2] m/s², δ ∈ [-0.6, 0.6] rad。飽和 = 境界から 1e-6 以内）:
+
+| plan | solve 率 | a 飽和 | (a=+2 / a=-4) | δ 飽和 | δ>0 / δ<0 | v 中央値 [m/s] |
+|---|---|---|---|---|---|---|
+| UniAD | 100% (81/81) | 55.6% | 37.0% / 18.5% | 84.0% | 8 / 73 | 4.35 |
+| VAD | 100% (81/81) | 69.1% | 50.6% / 18.5% | 72.8% | 67 / 14 | 4.29 |
+
+- ログ: logs/agent/A4-*.log、表は logs/agent/A4-summary.md
+- 出力: /mnt/data/cosim/plans/{uniad,vad}_plan.npz、/mnt/data/cosim/control/{uniad,vad}_control_trace_lqr.csv
+  - 上書き前の uniad_plan.npz（11/30）と uniad_control_trace.csv は logs/agent/A4-backup/ にコピーしてある
+- 注意（要調査。A4 では直していない）:
+  - **δ の飽和率が 73〜84% と高すぎる**。a も過半数のフレームで飽和。summarize_cosim の |a| p95 = 4.00、|δ| p95 = 0.600 は制約値そのもの。
+  - **同じシーンで UniAD はほぼ右（δ<0 が 73/81）、VAD はほぼ左（δ>0 が 67/81）に切っている**。どちらかの計画の横方向（Y）の符号が制御側の規約（X 前方・Y 左）と逆の可能性が高い。B5（plan.npz 仕様）・C2 の前に extract_plan.py の座標変換を確認する必要がある。
+  - export-plan-vad は `--eval bbox` を付けていたため、mini では pkl を書いた後に評価が落ち（0 除算、similaritymeasures 不足）、計画が書き出されなかった。書き出しに評価は要らないので外した。

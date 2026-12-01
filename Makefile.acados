@@ -58,13 +58,15 @@ export-plan-uniad: prep-uniad
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp uniad2:/workspace/UniAD/work_dirs/uniad_plan.npz $(PLANS)/uniad_plan.npz
 	@echo "✓ $(PLANS)/uniad_plan.npz"
 
+# 書き出しに評価は要らないので --eval は付けない(付けると mini では上流 evaluate が 0 除算や
+# similaritymeasures 不足で落ち、--out の pkl を書いた後でも && の連鎖が止まる)
 export-plan-vad: prep-vad
 	mkdir -p $(PLANS) $(CONTROL)
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d vad
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
 	  "cd /workspace/VAD && mkdir -p work_dirs && rm -f work_dirs/vad_results.pkl && \
 	   CUDA_VISIBLE_DEVICES=0 python tools/test.py $(VAD_CONFIG) $(VAD_CKPT) \
-	     --launcher none --eval bbox --tmpdir tmp --out work_dirs/vad_results.pkl $(VAD_TEST_OPTS) && \
+	     --launcher none --tmpdir tmp --out work_dirs/vad_results.pkl $(VAD_TEST_OPTS) && \
 	   $(call RESULT_CHECK,work_dirs/vad_results.pkl) && \
 	   python tools_cosim/extract_plan.py --in work_dirs/vad_results.pkl --out work_dirs/vad_plan.npz"
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp vad:/workspace/VAD/work_dirs/vad_plan.npz $(PLANS)/vad_plan.npz
