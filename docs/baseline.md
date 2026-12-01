@@ -27,3 +27,23 @@
 - `verify_env.py`: **未実行**。スクリプトがあるのは b2dzoo（b2d-zoo / b2d-hydranext）と sparsedrivev2 だけで、どちらのイメージもまだビルドされていない。
 - 未ビルドのイメージ: uniad2（A2 の `make eval-mini` で必要）、sparsedrive、sparsedrivev2、b2dzoo、simengine、closedloop
 - 注意: acados-mpc は numpy 2.x / Python 3.10。AGENTS.md の「コンテナ内コードは Python 3.8・numpy 1.x 互換」とずれている（A4/A5 の cosim 実行時に要確認）。
+
+## A2 UniAD mini 開ループ — 2026-12-01
+- commit: e2b37d7（+ 未コミットの Dockerfile.base.dockerignore / Dockerfile.uniad2.dockerignore。評価コードには影響なし）
+- イメージ: uniad2:latest (fe3e7db70c22)
+- コマンド: `make up-uniad2 eval-uniad-openloop`（cfg `projects/configs/stage2_e2e/base_e2e.py`, ckpt `ckpts/uniad_base_e2e.pth`, GPU 1）
+  - `make eval-mini` は prepare-mini で失敗したため、準備済みデータを確認して prepare-mini を飛ばした（下の注意を参照）
+- データ: v1.0-mini val（2 シーン / 81 サンプル）
+- 指標（UniAD 定義）:
+
+| | 0.5s | 1.0s | 1.5s | 2.0s | 2.5s | 3.0s |
+|---|---|---|---|---|---|---|
+| L2 (m) | 0.3794 | 0.8996 | 1.3972 | 1.5341 | 1.8930 | 2.3106 |
+| obj_col | 0 | 0 | 0 | 0 | 0 | 0 |
+| obj_box_col | 0 | 0 | 0.0123 | 0 | 0.0247 | 0 |
+
+- 参考: 検出 mAP 0.2723 / NDS 0.2798、追跡 AMOTA 0.3650、drivable IoU 0.6215、lanes IoU 0.1732
+- ログ: logs/agent/A2-eval-uniad-openloop.log（失敗した最初の試行: logs/agent/A2-eval-mini.log）
+- 注意:
+  - 1 回しか走らせていないため、同じコミットでの揺れ幅はまだ測っていない。
+  - `prepare_mini_data.sh` のバグ: pkl のバージョンを `compose exec uniad2` で確認するが、そのときコンテナがまだ起動していないので `unknown` になり、既存の pkl を `_backup` に**移動しようとする**。今回は `/mnt/data/infos` が root 所有だったので mkdir で止まり、ファイルは変わっていない（タイムスタンプで確認）。直すまでは `make eval-mini` を使わないこと。

@@ -1,0 +1,2 @@
+# Dockerfile.base は COPY しない。ビルドコンテキストを空にする
+*
