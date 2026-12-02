@@ -13,6 +13,7 @@
 # ============================================================================
 COMPOSE  ?= docker compose --project-directory . -f compose/docker-compose.yml
 ENV_FILE ?= .env
+include $(dir $(lastword $(MAKEFILE_LIST)))help.mk
 
 SV2_COMPOSE = $(COMPOSE) -f compose/sparsedrivev2.yml --env-file $(ENV_FILE)
 SV2_EXEC    = $(SV2_COMPOSE) exec sparsedrivev2 bash -c
@@ -25,72 +26,66 @@ SV2_LOG     = exp/logs/$(1)_$$(date +%Y%m%d_%H%M%S).log
         sv2-metric-train-v1 sv2-metric-train-v2 sv2-eval-v1 sv2-eval-v2 sv2-eval-navhard \
         sv2-train-v1 sv2-train-v2
 
-sv2-help:
-	@echo "=== SparseDriveV2 (NAVSIM) ==="
-	@echo "  make sv2-build / sv2-up / sv2-down / sv2-shell"
-	@echo "  make sv2-weights                     ResNet-34 / anchor / 学習済み ckpt を取得"
-	@echo "  make sv2-data SV2_SPLITS=\"maps mini\" (maps mini test navtrain navhard warmup)"
-	@echo "  make sv2-verify                      torch / CUDA ops / env / ckpt ロード確認"
-	@echo "  make sv2-cache-test sv2-metric-v1 sv2-eval-v1   navtest PDMS"
-	@echo "  make sv2-cache-test sv2-metric-v2 sv2-eval-v2   navtest EPDMS"
-	@echo "  make sv2-cache-train sv2-metric-train-v1 sv2-train-v1   navtrain 学習"
+##@ SparseDriveV2 / NAVSIM
+sv2-help: ## SparseDriveV2 のターゲットだけを表示
+	@$(call help_cmd,^sv2-)
 
-sv2-build:
+sv2-build: ## sparsedrivev2 イメージ
 	$(SV2_COMPOSE) build sparsedrivev2
 
-sv2-up:
+sv2-up: ## コンテナ起動
 	$(SV2_COMPOSE) up -d sparsedrivev2
 
-sv2-down:
+sv2-down: ## コンテナ停止
 	$(SV2_COMPOSE) stop sparsedrivev2
 
-sv2-shell: sv2-up
+sv2-shell: sv2-up ## コンテナに入る
 	$(SV2_COMPOSE) exec sparsedrivev2 bash
 
-sv2-verify: sv2-up
+sv2-verify: sv2-up ## torch / CUDA ops / env / ckpt ロードの確認（verify_env.py）
 	$(SV2_EXEC) "python /workspace/tools/verify_env.py"
 
 # ---- ダウンロード (ro マウントを一時的に rw にした使い捨てコンテナで実行) ----
-sv2-weights:
+sv2-weights: ## ResNet-34 / anchor / 学習済み ckpt を取得
 	SV2_CKPT_MODE=rw $(SV2_COMPOSE) run --rm --no-deps sparsedrivev2 \
 	  bash /workspace/tools/download_weights.sh
 
-sv2-data:
+sv2-data: ## NAVSIM データ取得（SV2_SPLITS="maps mini ..."）
 	SV2_DATA_MODE=rw $(SV2_COMPOSE) run --rm --no-deps sparsedrivev2 \
 	  bash /workspace/tools/download_navsim_data.sh $(SV2_SPLITS)
 
 # ---- キャッシュ (docs/train_eval.md) --------------------------------------
-sv2-cache-test: sv2-up
+sv2-cache-test: sv2-up ## navtest のキャッシュ
 	$(SV2_EXEC) "sh scripts/cache/run_dataset_caching_navtest.sh"
 
-sv2-cache-train: sv2-up
+sv2-cache-train: sv2-up ## navtrain のキャッシュ
 	$(SV2_EXEC) "sh scripts/cache/run_dataset_caching_navtrain.sh"
 
-sv2-metric-v1: sv2-up
+sv2-metric-v1: sv2-up ## navtest の metric キャッシュ（v1）
 	$(SV2_EXEC) "sh scripts/cache/run_metric_caching_navtest_v1.sh"
 
-sv2-metric-v2: sv2-up
+sv2-metric-v2: sv2-up ## navtest の metric キャッシュ（v2）
 	$(SV2_EXEC) "sh scripts/cache/run_metric_caching_navtest_v2.sh"
 
-sv2-metric-train-v1: sv2-up
+sv2-metric-train-v1: sv2-up ## navtrain の metric キャッシュ（v1）
 	$(SV2_EXEC) "sh scripts/cache/run_metric_caching_navtrain_v1.sh"
 
-sv2-metric-train-v2: sv2-up
+sv2-metric-train-v2: sv2-up ## navtrain の metric キャッシュ（v2）
 	$(SV2_EXEC) "sh scripts/cache/run_metric_caching_navtrain_v2.sh"
 
 # ---- 評価 (ログは ${HOST_DATA_ROOT}/navsim_exp/logs/ に残す) --------------
-sv2-eval-v1: sv2-up
+sv2-eval-v1: sv2-up ## navtest PDMS 評価
 	$(SV2_EXEC) "mkdir -p exp/logs && sh scripts/evaluation/run_pdm_score_navtest_v1.sh 2>&1 | tee $(call SV2_LOG,eval_v1)"
 
-sv2-eval-v2: sv2-up
+sv2-eval-v2: sv2-up ## navtest EPDMS 評価
 	$(SV2_EXEC) "mkdir -p exp/logs && sh scripts/evaluation/run_pdm_score_navtest_v2.sh 2>&1 | tee $(call SV2_LOG,eval_v2)"
 
-sv2-eval-navhard: sv2-up
+sv2-eval-navhard: sv2-up ## navhard 評価
 	$(SV2_EXEC) "mkdir -p exp/logs && sh scripts/evaluation/run_pdm_score_navhard.sh 2>&1 | tee $(call SV2_LOG,eval_navhard)"
 
 # ---- 学習 -----------------------------------------------------------------
-sv2-train-v1: sv2-up
+sv2-train-v1: sv2-up ## navtrain 学習（v1）
 	$(SV2_EXEC) "mkdir -p exp/logs && sh scripts/training/sparsedrive_navsimv1.sh 2>&1 | tee $(call SV2_LOG,train_v1)"
 
-sv2-train-v2: sv2-up
+sv2-train-v2: sv2-up ## navtrain 学習（v2）
 	$(SV2_EXEC) "mkdir -p exp/logs && sh scripts/training/sparsedrive_navsimv2.sh 2>&1 | tee $(call SV2_LOG,train_v2)"

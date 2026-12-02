@@ -14,6 +14,7 @@
 # ============================================================================
 COMPOSE  ?= docker compose --project-directory . -f compose/docker-compose.yml
 ENV_FILE ?= .env
+include $(dir $(lastword $(MAKEFILE_LIST)))help.mk
 
 B2D_COMPOSE   = $(COMPOSE) -f compose/b2dzoo.yml --env-file $(ENV_FILE)
 B2D_DATA_ROOT ?= $(or $(HOST_DATA_ROOT),/mnt/data)
@@ -33,16 +34,14 @@ B2D_EXEC      = $(B2D_COMPOSE) exec
         b2d-weights b2d-verify b2d-test b2d-eval b2d-matrix b2d-compare b2d-carla-up \
         b2d-nusc-up b2d-nusc-uniad b2d-nusc-vad
 
-b2d-help:
-	@echo "=== Bench2DriveZoo / CARLA closed-loop (UniAD, VAD, Hydra-NeXt) ==="
-	@echo "  make b2d-build | b2d-carla | b2d-weights | b2d-up | b2d-verify | b2d-test"
-	@echo "  make b2d-eval ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|xml>"
-	@echo "  make b2d-matrix ALGOS=\"...\" CONTROLLERS=\"...\"   then  make b2d-compare"
-	@echo "  make b2d-shell SVC=b2d-zoo|b2d-hydranext"
+##@ CARLA 閉ループ（Bench2DriveZoo）
+b2d-help: ## b2d-* のターゲットだけを表示
+	@$(call help_cmd,^b2d-)
+	@echo ""
 	@echo "  GPU 2 枚: .env に GPU_B2D=0,1 → make b2d-eval ... MODEL_GPU=0 CARLA_GPU=1(コンテナ内の番号)"
-	@echo "  step 3 (nuScenes open-loop on the merged mmcv): make b2d-nusc-uniad | b2d-nusc-vad"
+	@echo "  全組合せ: make b2d-matrix ALGOS=\"...\" CONTROLLERS=\"...\" のあと make b2d-compare"
 
-b2d-submodules:
+b2d-submodules: ## Bench2DriveZoo / Hydra-NeXt / Bench2Drive のサブモジュールを取得
 	git submodule update --init Bench2DriveZoo Hydra-NeXt Bench2Drive
 
 # Create the bind-mount sources as the host user (otherwise Docker creates them root-owned and the
@@ -51,54 +50,54 @@ b2d-dirs:
 	mkdir -p $(B2D_DATA_ROOT)/carla/0.9.15 $(B2D_DATA_ROOT)/b2d_eval \
 	         $(B2D_CKPT_ROOT)/b2dzoo $(B2D_CKPT_ROOT)/hydranext/infos
 
-b2d-build: b2d-submodules
+b2d-build: b2d-submodules ## b2dzoo イメージ
 	B2D_UID=$$(id -u) B2D_GID=$$(id -g) $(B2D_COMPOSE) build b2d-zoo
 
-b2d-up: b2d-dirs
+b2d-up: b2d-dirs ## b2d-zoo / b2d-hydranext を起動
 	$(B2D_COMPOSE) up -d b2d-zoo b2d-hydranext
 
-b2d-down:
+b2d-down: ## b2d-* を停止
 	-$(B2D_COMPOSE) --profile external-carla --profile nuscenes stop b2d-zoo b2d-hydranext b2d-carla b2d-nusc
 
 SVC ?= b2d-zoo
-b2d-shell:
+b2d-shell: ## コンテナに入る（SVC=b2d-zoo|b2d-hydranext）
 	$(B2D_EXEC) $(SVC) bash
 
-b2d-carla: b2d-dirs
+b2d-carla: b2d-dirs ## CARLA 0.9.15 を取得
 	$(B2D_COMPOSE) run --rm --no-deps b2d-zoo bash /workspace/tools/install_carla.sh
 
-b2d-weights: b2d-dirs
+b2d-weights: b2d-dirs ## 重みを取得
 	B2D_CKPT_MODE=rw $(B2D_COMPOSE) run --rm --no-deps b2d-zoo bash /workspace/tools/download_weights.sh b2dzoo
 	B2D_CKPT_MODE=rw $(B2D_COMPOSE) run --rm --no-deps b2d-hydranext bash /workspace/tools/download_weights.sh hydranext
 
 VERIFY_MODEL ?= uniad_tiny
-b2d-verify: b2d-up
+b2d-verify: b2d-up ## 環境の確認（verify_env.py、VERIFY_MODEL=<model>）
 	$(B2D_EXEC) b2d-zoo python /workspace/tools/verify_env.py --model $(VERIFY_MODEL)
 	$(B2D_EXEC) b2d-hydranext python /workspace/tools/verify_env.py --model hydranext
 
 # Tracker unit / kinematic closed-loop tests (no CARLA, no GPU)
-b2d-test: b2d-up
+b2d-test: b2d-up ## 追従器のテスト（CARLA・GPU 不要）
 	$(B2D_EXEC) -e PYTHONPATH=/workspace/ad_closedloop/team_code:/workspace/zoo/b2dzoo/team_code:/workspace/ad_control \
 	  b2d-zoo python -m pytest -q -p no:cacheprovider /workspace/ad_closedloop/tests
 
 # ---- closed-loop evaluation ---------------------------------------------------
-b2d-carla-up:
+b2d-carla-up: ## 外部 CARLA サーバを起動（profile external-carla）
 	$(B2D_COMPOSE) --profile external-carla up -d b2d-carla
 
-b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up)
+b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up) ## 閉ループ評価（ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|xml>）
 	$(B2D_EXEC) -e B2D_CONTROLLER=$(CONTROLLER) -e B2D_LONGITUDINAL=$(LONGITUDINAL) \
 	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) \
 	  $(if $(MODEL_GPU),-e B2D_MODEL_GPU=$(MODEL_GPU)) $(if $(CARLA_GPU),-e B2D_CARLA_GPU=$(CARLA_GPU)) \
 	  $(call B2D_SVC,$(ALGO)) bash /workspace/tools/run_closedloop.sh $(ALGO) $(ROUTES)
 
-b2d-matrix:
+b2d-matrix: ## ALGOS × CONTROLLERS を全部評価して b2d-compare
 	@for a in $(ALGOS); do for c in $(CONTROLLERS); do \
 	  echo "######## $$a / $$c / $(ROUTES)"; \
 	  $(MAKE) --no-print-directory b2d-eval ALGO=$$a CONTROLLER=$$c ROUTES=$(ROUTES) || exit 1; \
 	done; done
 	$(MAKE) --no-print-directory b2d-compare
 
-b2d-compare: b2d-up
+b2d-compare: b2d-up ## 閉ループ評価の結果を比べる
 	$(B2D_EXEC) b2d-zoo python /workspace/tools/compare_closedloop.py /workspace/eval \
 	  | tee $(B2D_DATA_ROOT)/b2d_eval/compare.md
 
@@ -107,16 +106,16 @@ NUSC_UNIAD_CKPT ?= /workspace/ckpts_all/uniad/uniad_base_e2e.pth
 NUSC_VAD_CKPT   ?= /workspace/ckpts_all/vad/VAD_base.pth
 NUSC_LOG         = work_dirs/$(1)_$$(date +%Y%m%d_%H%M%S).log
 
-b2d-nusc-up:
+b2d-nusc-up: ## nuScenes 開ループ用コンテナを起動（step 3）
 	mkdir -p $(B2D_DATA_ROOT)/work_dirs/b2dzoo_nusc
 	$(B2D_COMPOSE) --profile nuscenes up -d b2d-nusc
 
-b2d-nusc-uniad: b2d-nusc-up
+b2d-nusc-uniad: b2d-nusc-up ## 統合 mmcv で UniAD の nuScenes 開ループ評価
 	$(B2D_EXEC) b2d-nusc bash -c "./adzoo/uniad/uniad_dist_eval.sh \
 	  adzoo/uniad/configs/stage2_e2e/base_e2e.py $(NUSC_UNIAD_CKPT) 1 2>&1 | tee $(call NUSC_LOG,uniad_nusc)"
 
 # VAD: single GPU, non-distributed (--launcher none); info pkl from ${HOST_DATA_ROOT}/infos/vad
-b2d-nusc-vad: b2d-nusc-up
+b2d-nusc-vad: b2d-nusc-up ## 統合 mmcv で VAD の nuScenes 開ループ評価
 	$(B2D_EXEC) b2d-nusc bash -c "CUDA_VISIBLE_DEVICES=0 python adzoo/vad/test.py \
 	  adzoo/vad/configs/VAD/VAD_base_e2e.py $(NUSC_VAD_CKPT) --launcher none --eval bbox \
 	  --cfg-options data.test.ann_file=data/infos_vad/vad_nuscenes_infos_temporal_val.pkl \

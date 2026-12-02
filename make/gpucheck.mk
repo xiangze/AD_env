@@ -27,14 +27,15 @@ GPU_MIN_FREE_MB_b2d-hydranext ?= 8000
 GPU_SELF_simengine ?= simengine-head,simengine-worker
 
 .PHONY: gpu-status gpu-layout gpu-layout-suggest
-gpu-status:
+##@ GPU 共有
+gpu-status: ## GPU を使っているコンテナ・プロセスと空きメモリ（GPU を使うターゲットは自動でチェック。GPU_CHECK=0 で無効）
 	@python3 scripts/gpu_precheck.py --report --env-file $(ENV_FILE)
 
-gpu-layout:
+gpu-layout: ## サービスごとの GPU 割り当て（.env の GPU_*）を表示・検証
 	@python3 scripts/gpu_layout.py --show --env-file $(ENV_FILE)
 
 GPUS_N ?= 2
-gpu-layout-suggest:
+gpu-layout-suggest: ## GPU N 枚向けの GPU_* の例（GPUS_N=<枚数>）
 	@python3 scripts/gpu_layout.py --suggest $(GPUS_N)
 
 gpu-check-%:

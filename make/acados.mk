@@ -20,14 +20,15 @@ TF     ?= 3.0
 WB     ?= 2.9
 
 # ---- acados イメージ ----
-build-acados:
+##@ 追従制御（acados コンテナ）
+build-acados: ## acados イメージ
 	$(AC_COMPOSE) --env-file $(ENV_FILE) build acados
 
-up-acados:
+up-acados: ## acados コンテナ起動
 	$(AC_COMPOSE) --env-file $(ENV_FILE) up -d acados
 
 # ---- OCP ソルバの C コード生成+コンパイル(初回のみ。c_generated_code/ が出来る) ----
-acados-gen: up-acados
+acados-gen: up-acados ## OCP ソルバの C コード生成とコンパイル（初回・N/TF を変えたとき）
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python -c "from uniad_vad_acados_mpc import build_solver; build_solver($(N), $(TF)); print('solver generated & compiled')"
 
@@ -40,13 +41,14 @@ acados-gen: up-acados
 PLAN_COMPOSE ?= $(COMPOSE) -f compose/multimodel.yml
 UNIAD_PLAN_CFG  ?= projects/configs/stage2_e2e/base_e2e.py
 UNIAD_PLAN_CKPT ?= ckpts/uniad_base_e2e.pth
-VAD_CONFIG ?= projects/configs/VAD/VAD_base_e2e.py
+# 単体で使うときの既定値。Makefile から使うときは Makefile の値(同じ)が効く
+VAD_CONFIG ?= projects/configs/VAD/VAD_base_stage_2.py
 VAD_CKPT   ?= ckpts/VAD_base.pth
 
 # 推論が失敗しても uniad_dist_eval.sh は tee のため終了コード 0 を返すので、結果 pkl の有無で判定する
 RESULT_CHECK = test -s $(1) || { echo '[export-plan] 推論結果 $(1) がありません。上の評価ログのエラーを確認してください'; exit 1; }
 
-export-plan-uniad: prep-uniad
+export-plan-uniad: prep-uniad ## UniAD を --out 付きで推論し plans/uniad_plan.npz を書き出す（GPU）
 	mkdir -p $(PLANS) $(CONTROL)
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d uniad2
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c \
@@ -60,7 +62,7 @@ export-plan-uniad: prep-uniad
 
 # 書き出しに評価は要らないので --eval は付けない(付けると mini では上流 evaluate が 0 除算や
 # similaritymeasures 不足で落ち、--out の pkl を書いた後でも && の連鎖が止まる)
-export-plan-vad: prep-vad
+export-plan-vad: prep-vad ## VAD を推論し plans/vad_plan.npz を書き出す（GPU）
 	mkdir -p $(PLANS) $(CONTROL)
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d vad
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
@@ -73,22 +75,22 @@ export-plan-vad: prep-vad
 	@echo "✓ $(PLANS)/vad_plan.npz"
 
 # ---- 協調実行(plans/ を acados に通して control/ に制御トレース) --------
-cosim-uniad: acados-gen
+cosim-uniad: acados-gen ## UniAD の計画を acados で replay
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python run_cosim.py --controller acados --plan /data/plans/uniad_plan.npz \
 	    --out /out/uniad_control_trace.csv --N $(N) --Tf $(TF) --wheelbase $(WB)
 
-cosim-vad: acados-gen
+cosim-vad: acados-gen ## VAD の計画を acados で replay
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python run_cosim.py --controller acados --plan /data/plans/vad_plan.npz \
 	    --out /out/vad_control_trace.csv --N $(N) --Tf $(TF) --wheelbase $(WB)
 
 # ---- 一気通し(UniAD) --------------------------------------------------
-cosim-uniad-all: export-plan-uniad acados-gen cosim-uniad cosim-report
+cosim-uniad-all: export-plan-uniad acados-gen cosim-uniad cosim-report ## export-plan-uniad → acados-gen → cosim-uniad → cosim-report
 	@echo "✓ UniAD → acados 協調実行 完了"
 
 # ---- 制御トレースの要約 ------------------------------------------------
-cosim-report:
+cosim-report: ## 最新の制御トレースの要約（solve 率・飽和率）
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados python -c \
 	  "import csv,glob,statistics as st; \
 f=sorted(glob.glob('/out/*_control_trace.csv'))[-1]; \

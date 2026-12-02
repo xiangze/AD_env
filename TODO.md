@@ -47,7 +47,10 @@
   - verify_env.py の代わり: 移した Dockerfile でビルド済みのイメージを再ビルド。base はキャッシュで同一、acados は新しい adenv を含めて成功。uniad2・vad は別ビルダーで作られていてキャッシュが無く作り直しになった（成功。uniad2:b6-test / vad:b6-test として残し、:latest は基準値を取った元のイメージに戻した）。algengine はキャッシュ無しだと mmcv の _ext の import で失敗する既存の問題があり、uniad2 と同じ修正（cd /tmp）で algengine:b6-test のビルドと GPU での import を確認（algengine:latest は置き換えていない）。b2dzoo・sparsedrivev2・sparsedrive・simengine は未ビルドのまま（A1 と同じ）。
   - 2026-12-02 人間の判断: uniad2 / vad / algengine の :b6-test を :latest にした（以前の :latest は uniad2 fe3e7db70c22、vad abb518152710、algengine 172cbde24690。タグは外れたがイメージは残っている）。**A2・A3 の基準値は以前のイメージで取ったものなので、取り直しが必要。** src/tools_cosim/dump_plan.py は残す（git には入れない）。
   - 残り: AGENTS.md のパスの記述（compose.<x>.yml、run_cosim.py、tools_cosim/ など）は古い。AGENTS.md にはこのリポジトリで未コミットの変更があるので、エージェントは直していない。.env に COMPOSE_FILE を書いている場合は compose/ 付きのパスに直す必要がある。
-- [ ] B7 Makefile 整理・`make help` 自動生成
+- [x] B7 Makefile 整理・`make help` 自動生成
+  - 2026-12-02: make help を自動生成にした（make/help.mk。ターゲット行末の `## 説明` と `##@ 見出し` を集める。HELP_FILTER=<正規表現> で絞り込み、b2d-help / sv2-help は接頭辞で絞った一覧）。130 ターゲットに説明を付けた（内部用の gpu-check-% と b2d-dirs は除く）。
+  - 整理: 効いていなかった重複定義を削除（VAD_CONFIG / VAD_CKPT が 4 か所、DATA_ROOT、N / TF / WB。実際に効いていた値は変えていない。VAD_CONFIG は VAD_base_stage_2.py）。`prep-*` の 1 行レシピを 2 行に分けた。B6 で直し損ねた cosim-smoke の `lqr_tracker.py` → `src/control/lqr_tracker.py`。
+  - 確認: 131 ターゲットの `make -n` の出力を整理の前後で比較し、違うのは help / b2d-help / sv2-help / cosim-smoke だけ（ほかは `$(shell date)` の時刻だけの差）。`tests/test_make_help.py`（説明の無いターゲットが無いこと、make help に全部載ること）を CI に追加。
 - [ ] B8 ドキュメント一本化
 
 ## Phase C: 機能追加

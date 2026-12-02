@@ -22,7 +22,8 @@
 SPARSE_CONFIG ?= projects/configs/sparsedrive_small_stage2.py
 SPARSE_CKPT   ?= ckpts/sparsedrive_stage2.pth
 
-export-plan-sparsedrive: prep-sparsedrive
+##@ 追従制御（SparseDrive / SparseDriveV2）
+export-plan-sparsedrive: prep-sparsedrive ## SparseDrive の計画を書き出す（GPU）
 	mkdir -p $(PLANS) $(CONTROL)
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d sparsedrive
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec sparsedrive bash -c \
@@ -34,20 +35,20 @@ export-plan-sparsedrive: prep-sparsedrive
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp sparsedrive:/workspace/SparseDrive/work_dirs/sparsedrive_plan.npz $(PLANS)/sparsedrive_plan.npz
 	@echo "✓ $(PLANS)/sparsedrive_plan.npz"
 
-cosim-sparsedrive: acados-gen
+cosim-sparsedrive: acados-gen ## SparseDrive の計画を acados で replay
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python run_cosim.py --controller acados \
 	    --plan /data/plans/sparsedrive_plan.npz \
 	    --out /out/sparsedrive_control_trace.csv --N $(N) --Tf $(TF) --wheelbase $(WB)
 
-cosim-sparsedrive-lqr: up-acados
+cosim-sparsedrive-lqr: up-acados ## SparseDrive の計画を LQR で replay
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python run_cosim.py --controller lqr \
 	    --plan /data/plans/sparsedrive_plan.npz \
 	    --out /out/sparsedrive_control_trace_lqr.csv --N $(N) --Tf $(TF) --wheelbase $(WB)
 
-cosim-sparsedrive-all: export-plan-sparsedrive acados-gen cosim-sparsedrive cosim-summary
-cosim-sparsedrive-lqr-all: export-plan-sparsedrive up-acados cosim-sparsedrive-lqr cosim-summary
+cosim-sparsedrive-all: export-plan-sparsedrive acados-gen cosim-sparsedrive cosim-summary ## export → acados replay
+cosim-sparsedrive-lqr-all: export-plan-sparsedrive up-acados cosim-sparsedrive-lqr cosim-summary ## export → LQR replay
 
 # ---- SparseDriveV2 (NAVSIM v1) --------------------------------------------
 # 公式 scripts/evaluation/run_pdm_score_navtest_v1.sh と同じ上書き
@@ -66,7 +67,7 @@ SV2_HYDRA_ARGS = train_test_split=navtest agent=sparsedrive_agent agent.checkpoi
   '+agent.config.metrics=[no_at_fault_collisions,drivable_area_compliance,driving_direction_compliance,time_to_collision_within_bound,comfort,ego_progress]' \
   '+agent.config.velocity_filter_num=[64,20]'
 
-export-plan-sv2:
+export-plan-sv2: ## SparseDriveV2（NAVSIM）の計画を書き出す（GPU）
 	mkdir -p $(PLANS) $(CONTROL)
 	$(SV2_COMPOSE) up -d sparsedrivev2
 	$(SV2_EXEC) "mkdir -p exp/cosim && HYDRA_FULL_ERROR=1 python /workspace/tools_cosim/navsim_cosim.py \
@@ -76,26 +77,26 @@ export-plan-sv2:
 	@echo "✓ $(PLANS)/sv2_plan.npz"
 
 # 1 フレーム目の制御入力だけを記録する replay(UniAD/VAD の cosim-* と同じ形式)
-cosim-sv2:
+cosim-sv2: ## SparseDriveV2 の計画を acados で replay
 	$(MAKE) --no-print-directory acados-gen TF=$(SV2_TF)
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python run_cosim.py --controller acados --plan /data/plans/sv2_plan.npz \
 	    --out /out/sv2_control_trace.csv --N $(N) --Tf $(SV2_TF) --wheelbase $(SV2_WB)
 
-cosim-sv2-lqr: up-acados
+cosim-sv2-lqr: up-acados ## SparseDriveV2 の計画を LQR で replay
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python run_cosim.py --controller lqr --plan /data/plans/sv2_plan.npz \
 	    --out /out/sv2_control_trace_lqr.csv --N $(N) --Tf $(SV2_TF) --wheelbase $(SV2_WB)
 
 # 計画の 4 秒を追従器で実際に走らせる(制御周期 0.1 s、予測 2 s)
-rollout-sv2: up-acados
+rollout-sv2: up-acados ## 計画を追従器で走らせる（CTRL=lqr|acados）
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
 	  python /workspace/tools_cosim/rollout_tracking.py --controller $(CTRL) \
 	    --plan /data/plans/sv2_plan.npz --out /out/sv2_tracked_$(CTRL).npz --csv /out/sv2_tracked_$(CTRL).csv \
 	    --wheelbase $(SV2_WB) --limit $(SV2_LIMIT)
 
 # 計画と追従後の軌跡を同じトークンで PDM スコアにかけ、差分を control/sv2_score_$(CTRL).json に
-score-sv2-tracked:
+score-sv2-tracked: ## 計画と追従後の軌跡を PDM スコアで比べる
 	$(SV2_COMPOSE) up -d sparsedrivev2
 	$(SV2_EXEC) "mkdir -p exp/cosim"
 	$(SV2_COMPOSE) cp $(PLANS)/sv2_plan.npz sparsedrivev2:/workspace/SparseDriveV2/exp/cosim/sv2_plan.npz
@@ -107,10 +108,10 @@ score-sv2-tracked:
 	$(SV2_COMPOSE) cp sparsedrivev2:/workspace/SparseDriveV2/exp/cosim/sv2_score_$(CTRL).json $(CONTROL)/sv2_score_$(CTRL).json
 	@echo "✓ $(CONTROL)/sv2_score_$(CTRL).json"
 
-cosim-sv2-all: export-plan-sv2 rollout-sv2 score-sv2-tracked
+cosim-sv2-all: export-plan-sv2 rollout-sv2 score-sv2-tracked ## export-plan-sv2 → rollout-sv2 → score-sv2-tracked
 
 # ---- まとめ ---------------------------------------------------------------
-cosim-summary: up-acados
+cosim-summary: up-acados ## control/ の結果を 1 つの表にまとめる（summarize_cosim.py）
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados python /workspace/tools_cosim/summarize_cosim.py /out
 
 .PHONY: export-plan-sparsedrive cosim-sparsedrive cosim-sparsedrive-lqr cosim-sparsedrive-all \
