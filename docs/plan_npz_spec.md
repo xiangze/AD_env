@@ -43,7 +43,7 @@ NAVSIM の再採点に渡すためのファイル。1 ファイルに T フレ�
 | `src/control/run_cosim.py` | 読む（replay） | `load_plan_npz` |
 | `src/tools_cosim/rollout_tracking.py` | 読む（rollout） | `load_plan_npz` |
 
-`src/tools_cosim/dump_plan.py`（git で追跡されていない）は原点を含まない古い形式（`waypoints` だけ）を書く。この仕様には合わないので、新しく使わないこと。
+`src/tools_cosim/dump_plan.py` は原点を含まない古い形式（`waypoints` だけ）を書く。この仕様には合わないので、新しく使わないこと。
 
 ## 例
 
