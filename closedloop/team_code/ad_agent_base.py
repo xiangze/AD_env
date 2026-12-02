@@ -14,6 +14,12 @@ What it changes on top of the upstream team_code agents:
    efficiency_smoothness_benchmark.py needs (20 Hz ego state). B2D_SAVE_IMAGES=1 restores the
    upstream behaviour. Hydra-NeXt's run_step writes metric_info itself and never calls save().
 
+3. Backbone chunking (B2D_BACKBONE_CHUNK=k, default 0 = off): the image backbone runs on the
+   B*N camera images k at a time instead of all at once. In eval mode the ResNet's conv and
+   batch-norm layers treat each image independently, so the features are the same (up to cuDNN
+   picking a different algorithm for a different batch size); only the peak activation memory
+   drops. Needed to fit uniad_tiny next to Epic CARLA on a 12 GB GPU (A6 in TODO.md).
+
 Usage (see ad_uniad_agent.py etc.):
     class ADUniadAgent(ADAgentMixin, UniadAgent): pass
 """
@@ -21,6 +27,61 @@ import json
 import os
 
 from trajectory_tracker import make_tracker_from_env
+
+
+def _alloc_like(t, n):
+    """Empty array/tensor shaped like t but with n rows (torch: new_empty, numpy: np.empty)."""
+    if hasattr(t, "new_empty"):
+        return t.new_empty((n,) + tuple(t.shape[1:]))
+    import numpy as np
+    return np.empty((n,) + tuple(t.shape[1:]), dtype=t.dtype)
+
+
+def chunked_forward(forward, k):
+    """Wrap a backbone forward so a batch of images is processed k images at a time.
+
+    Each chunk's outputs are written into preallocated full-size outputs (not concatenated at
+    the end, which would hold every chunk plus the copy and raise the peak). Keeps the container
+    type the backbone returns: a tensor, a tuple/list of tensors, or a dict of tensors.
+    Works with torch tensors and numpy arrays (the tests use numpy, no torch needed).
+    """
+    def wrapped(x):
+        n = x.shape[0]
+        if k <= 0 or n <= k:
+            return forward(x)
+        out = None
+        for i in range(0, n, k):
+            o = forward(x[i:i + k])
+            if isinstance(o, dict):
+                keys, parts = list(o), list(o.values())
+            elif isinstance(o, (list, tuple)):
+                keys, parts = None, list(o)
+            else:
+                keys, parts = None, [o]
+            if out is None:
+                kind = type(o)
+                out = [_alloc_like(p, n) for p in parts]
+            for dst, src in zip(out, parts):
+                dst[i:i + src.shape[0]] = src
+            del o, parts
+        if kind is dict:
+            return dict(zip(keys, out))
+        if issubclass(kind, (list, tuple)):
+            return kind(out)
+        return out[0]
+
+    return wrapped
+
+
+def chunk_backbone(model, k):
+    """Apply chunked_forward to model.img_backbone (UniAD / VAD / Hydra-NeXt). Returns True if applied."""
+    backbone = getattr(model, "img_backbone", None)
+    if k <= 0 or backbone is None:
+        return False
+    if backbone.training:
+        raise RuntimeError("B2D_BACKBONE_CHUNK needs the backbone in eval mode (batch norm must not use batch stats)")
+    backbone.forward = chunked_forward(backbone.forward, k)
+    return True
 
 
 def _atomic_json(path, obj):
@@ -36,8 +97,11 @@ class ADAgentMixin:
         self.pidcontroller = make_tracker_from_env()
         self._ad_save_images = os.environ.get("B2D_SAVE_IMAGES", "0") == "1"
         self._ad_metric_flush = max(1, int(os.environ.get("B2D_METRIC_FLUSH_STEPS", "100")))
+        chunk = int(os.environ.get("B2D_BACKBONE_CHUNK", "0") or 0)
+        chunked = chunk_backbone(getattr(self, "model", None), chunk)
         print(f"[AD_env] {type(self).__name__}: controller={self.pidcontroller.controller} "
-              f"longitudinal={self.pidcontroller.longitudinal} save_images={self._ad_save_images}",
+              f"longitudinal={self.pidcontroller.longitudinal} save_images={self._ad_save_images} "
+              f"backbone_chunk={chunk if chunked else 0}",
               flush=True)
 
     # ---- light save ----------------------------------------------------------

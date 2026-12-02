@@ -30,6 +30,9 @@ CARLA_QUALITY ?=
 # PyTorch allocator: max_split_size_mb cuts fragmentation so uniad_tiny fits next to Epic CARLA on
 # 12 GB (peak 11.9 GB incl. the desktop; without it the model was 335 MiB short). Empty = PyTorch default.
 B2D_ALLOC_CONF ?= max_split_size_mb:64
+# Run the image backbone on 2 cameras at a time (closedloop/team_code/ad_agent_base.py). Same features
+# bit for bit (checked on uniad_tiny), backbone peak 1768 -> 1091 MiB. 0 = all 6 at once (upstream).
+B2D_BACKBONE_CHUNK ?= 2
 ALGOS        ?= uniad_tiny vad hydranext
 CONTROLLERS  ?= pid lqr
 B2D_SVC       = $(if $(filter hydranext,$(1)),b2d-hydranext,b2d-zoo)
@@ -91,7 +94,7 @@ b2d-carla-up: ## 外部 CARLA サーバを起動（profile external-carla）
 
 b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up) ## 閉ループ評価（ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|xml> CARLA_QUALITY=<Low>）
 	$(B2D_EXEC) -e B2D_CONTROLLER=$(CONTROLLER) -e B2D_LONGITUDINAL=$(LONGITUDINAL) \
-	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) -e CARLA_QUALITY=$(CARLA_QUALITY) -e PYTORCH_CUDA_ALLOC_CONF=$(B2D_ALLOC_CONF) \
+	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) -e CARLA_QUALITY=$(CARLA_QUALITY) -e PYTORCH_CUDA_ALLOC_CONF=$(B2D_ALLOC_CONF) -e B2D_BACKBONE_CHUNK=$(B2D_BACKBONE_CHUNK) \
 	  $(if $(MODEL_GPU),-e B2D_MODEL_GPU=$(MODEL_GPU)) $(if $(CARLA_GPU),-e B2D_CARLA_GPU=$(CARLA_GPU)) \
 	  $(call B2D_SVC,$(ALGO)) bash /workspace/tools/run_closedloop.sh $(ALGO) $(ROUTES)
 
