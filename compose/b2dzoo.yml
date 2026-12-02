@@ -18,7 +18,11 @@
 # The Bench2Drive dataset is NOT needed for closed-loop evaluation (CARLA generates the scenes).
 #
 # GPU: CARLA (Vulkan) and the model share one GPU (B2D_GPUS). NVIDIA_DRIVER_CAPABILITIES=all is
-# required so the NVIDIA Container Toolkit injects the Vulkan ICD (graphics).
+# required so the NVIDIA Container Toolkit injects the Vulkan driver (graphics).
+# The ICD file the toolkit injects (/etc/vulkan/icd.d/nvidia_icd.json) points at libGLX_nvidia,
+# which needs an X server: headless, vulkaninfo fails with ERROR_INCOMPATIBLE_DRIVER and CARLA
+# exits 1 without printing anything (seen with driver 580). VK_ICD_FILENAMES selects
+# docker/b2dzoo/nvidia_icd_egl.json (libEGL_nvidia) instead, mounted into every service.
 # ============================================================================
 x-b2d-build: &b2d-build
   context: .
@@ -44,6 +48,7 @@ x-b2d-env: &b2d-env
   CARLA_EXTERNAL: ${CARLA_EXTERNAL:-0}
   CARLA_HOST: b2d-carla
   CARLA_PORT: ${CARLA_PORT:-30000}
+  VK_ICD_FILENAMES: /etc/vulkan/icd.d/nvidia_icd_egl.json
 
 x-b2d-common: &b2d-common
   image: b2dzoo:latest
@@ -68,6 +73,7 @@ services:
       ZOO_ROOT: /workspace/zoo/b2dzoo
       PYTHONPATH: /workspace/zoo/b2dzoo:/workspace/Bench2Drive:/workspace/Bench2Drive/leaderboard:/workspace/Bench2Drive/leaderboard/team_code:/workspace/Bench2Drive/scenario_runner:/opt/carla/PythonAPI/carla:/workspace/ad_control
     volumes:
+      - ./docker/b2dzoo/nvidia_icd_egl.json:/etc/vulkan/icd.d/nvidia_icd_egl.json:ro
       - ${HOST_DATA_ROOT:-/mnt/data}/carla/0.9.15:/opt/carla
       - ${HOST_DATA_ROOT:-/mnt/data}/b2d_eval:/workspace/eval
       - ${HOST_CKPT_DIR:-/mnt/ckpts}/b2dzoo:/workspace/ckpts:${B2D_CKPT_MODE:-ro}
@@ -86,6 +92,7 @@ services:
       ZOO_ROOT: /workspace/zoo/hydranext
       PYTHONPATH: /workspace/zoo/hydranext:/workspace/Bench2Drive:/workspace/Bench2Drive/leaderboard:/workspace/Bench2Drive/leaderboard/team_code:/workspace/Bench2Drive/scenario_runner:/opt/carla/PythonAPI/carla:/workspace/ad_control
     volumes:
+      - ./docker/b2dzoo/nvidia_icd_egl.json:/etc/vulkan/icd.d/nvidia_icd_egl.json:ro
       - ${HOST_DATA_ROOT:-/mnt/data}/carla/0.9.15:/opt/carla
       - ${HOST_DATA_ROOT:-/mnt/data}/b2d_eval:/workspace/eval
       - ${HOST_CKPT_DIR:-/mnt/ckpts}/hydranext:/workspace/ckpts:${B2D_CKPT_MODE:-ro}
@@ -107,6 +114,7 @@ services:
     environment:
       <<: *b2d-env
     volumes:
+      - ./docker/b2dzoo/nvidia_icd_egl.json:/etc/vulkan/icd.d/nvidia_icd_egl.json:ro
       - ${HOST_DATA_ROOT:-/mnt/data}/carla/0.9.15:/opt/carla
     entrypoint: []
     command: ["bash", "-c", "/opt/carla/CarlaUE4.sh -RenderOffScreen -nosound -carla-rpc-port=${CARLA_PORT:-30000}"]
@@ -124,6 +132,7 @@ services:
       ZOO_ROOT: /workspace/zoo/b2dzoo
       PYTHONPATH: /workspace/zoo/b2dzoo
     volumes:
+      - ./docker/b2dzoo/nvidia_icd_egl.json:/etc/vulkan/icd.d/nvidia_icd_egl.json:ro
       - ${HOST_DATA_ROOT:-/mnt/data}/nuscenes:/workspace/zoo/b2dzoo/data/nuscenes:ro
       - ${HOST_DATA_ROOT:-/mnt/data}/infos/uniad:/workspace/zoo/b2dzoo/data/infos:ro
       - ${HOST_DATA_ROOT:-/mnt/data}/infos/vad:/workspace/zoo/b2dzoo/data/infos_vad:ro

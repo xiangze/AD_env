@@ -90,14 +90,21 @@ def _carla():
 
 
 def _vulkan():
-    icds = glob.glob("/usr/share/vulkan/icd.d/nvidia_icd.json") + glob.glob("/etc/vulkan/icd.d/nvidia_icd.json")
+    # VK_ICD_FILENAMES (set in compose/b2dzoo.yml) overrides the toolkit-injected ICD file
+    icds = [f for f in os.environ.get("VK_ICD_FILENAMES", "").split(":") if f]
+    icds += glob.glob("/usr/share/vulkan/icd.d/nvidia_icd.json") + glob.glob("/etc/vulkan/icd.d/nvidia_icd.json")
     if not icds:
         warn("Vulkan", "nvidia_icd.json not injected; set NVIDIA_DRIVER_CAPABILITIES=all (CARLA renders with Vulkan)")
         return "no NVIDIA ICD"
     if shutil.which("vulkaninfo"):
-        r = subprocess.run(["vulkaninfo", "--summary"], capture_output=True, text=True, timeout=60)
+        # plain vulkaninfo: the Ubuntu 20.04 build (1.2.131) has no --summary and prints usage instead
+        r = subprocess.run(["vulkaninfo"], capture_output=True, text=True, timeout=60)
         dev = [l.strip() for l in r.stdout.splitlines() if "deviceName" in l]
-        return f"{icds[0]}; {dev[0] if dev else 'vulkaninfo rc=' + str(r.returncode)}"
+        assert r.returncode == 0 and dev, (
+            f"vulkaninfo rc={r.returncode}, no device ({icds[0]}): "
+            + (r.stderr.strip().splitlines() or ["no stderr"])[-1]
+            + " -- CARLA cannot start without Vulkan")
+        return f"{icds[0]}; {dev[0]}"
     return icds[0]
 
 

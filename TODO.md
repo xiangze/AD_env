@@ -26,7 +26,14 @@
   - 2026-12-02 人間の判断で「全部やる」（b2dzoo ビルド、CARLA と重みのダウンロード、dev10 を pid / lqr で）。始める前に止まった:
     1. ディスクの空きが 11 GB（/ = /mnt/data、782 GB 中 748 GB 使用、99%）。CARLA 0.9.15 だけで約 20 GB、b2dzoo イメージはさらに数十 GB 要る。
     2. `make b2d-dirs` が作る /mnt/data/carla/0.9.15、/mnt/data/b2d_eval、/mnt/ckpts/b2dzoo、/mnt/ckpts/hydranext/infos は、親が root 所有でエージェントには作れない。
-  - 質問: 空きを作る方法（例: タグの外れた古いイメージ uniad2 fe3e7db70c22・vad abb518152710・algengine 172cbde24690 を消す、など）と、上のディレクトリの作成（ユーザーの所有か書き込み可で）をお願いできるか。
+  - 2026-12-02 再開: 人間の指示で古いイメージ 7 つ（docker rmi）と buildx ビルダー cuda のキャッシュ（47.5 GB、docker buildx prune）を消して空き 70 GB。ディレクトリは人間が作成。
+  - 2026-12-02 停止: b2d-build は成功（b2dzoo:latest 2cc1429aabee, 18.3 GB）。b2d-carla の展開中にルート（/mnt/data も同じパーティション）が満杯（空き 23 MB）になり失敗。原因: ビルドでビルダー cuda のキャッシュが再び 27.9 GB、CARLA の tar.gz（8.4 GB）を展開し終わるまで残す作り、展開途中の CARLA で 26 GB。b2d-weights は未実行。質問: 空きをどう作るか（ログ logs/agent/A6-*.log）
+  - 2026-12-02 再開 2: 人間の指示でビルダー cuda のキャッシュ（27.9 GB）を再度消して空き 26 GB。誤って uniad-worldengine-base:latest を docker rmi した（uniad2・algengine と層を共有しているので空きは増えず、動いているイメージには影響なし。ただし uniad2 / algengine / simengine を作り直すときは先に `make build-base` が要る）。実行中: make b2d-carla → b2d-weights（空き 5 GB 未満で止める見張り付き）
+  - 2026-12-02 再開 3: b2d-carla が exit 2。原因は install_carla.sh が「CarlaUE4.sh があれば展開済み」とみなしていたこと（1 回目の途中で CarlaUE4.sh だけ出ていたので本体の展開を飛ばし、PythonAPI が無い）。展開完了の目印 .carla_extracted で判定し、ImportAssets.sh が残す AdditionalMaps の tar（約 7 GB）を消すよう直した。イメージに焼き込まれているので、今回は直したスクリプトを bind mount して実行（次の b2d-build で反映）。実行中: install_carla.sh（修正版）→ make b2d-weights
+  - 2026-12-02 b2d-verify（uniad_tiny・hydranext とも全項目 OK、ログ logs/agent/A6-b2d-verify.log）・b2d-test（14 passed）通過。20:15 に dev10 / pid を始めた
+  - 2026-12-02 21:40 中断: CARLA が起動せず（出力なしで exit 1）、評価器が 10 分のタイムアウトを 8 回繰り返して 0/10 ルート。原因: NVIDIA Container Toolkit が入れる Vulkan の ICD（/etc/vulkan/icd.d/nvidia_icd.json）が libGLX_nvidia を指しており、X の無いコンテナでは ERROR_INCOMPATIBLE_DRIVER（ドライバ 580）。libEGL_nvidia を指す docker/b2dzoo/nvidia_icd_egl.json を compose/b2dzoo.yml で全サービスに mount し、VK_ICD_FILENAMES で選ぶようにした（CARLA 0.9.15 起動・接続を確認、VRAM 約 6 GB）。verify_env.py の Vulkan チェックは vulkaninfo が失敗しても OK と出していた（1.2.131 に --summary が無い）ので、失敗なら FAIL にした（イメージに焼き込みなので次の b2d-build で反映、今回は docker cp で確認）。
+  - 2026-12-02 21:55 再開 → 22:1x 停止（VRAM 不足）: CARLA は起動し RouteScenario_3514 の走行まで進んだが、モデルが torch.cuda.OutOfMemoryError（544 MiB を確保できず、空き 16 MiB、PyTorch 予約 1.58 GiB）で AgentError、ルートは FAILURE。GPU 12 GB の内訳: デスクトップ（Xorg 607 MB、gnome-shell 115 MB、VS Code 226 MB、ブラウザ系 495 MB）で約 1.5 GB、CARLA 約 7 GB、残り約 2 GB にモデルが入らない。指示どおり [!] で止める。ログ logs/agent/A6-eval-pid.log、/mnt/data/b2d_eval/uniad_tiny_pid_dev10/。
+  - 質問: どれで続けるか。(a) CARLA を -quality-level=Low で動かす（VRAM が大きく減るが、カメラ画像が学習時の Epic と変わるので公表値とは比べられない。pid と lqr の比較には使える）。(b) デスクトップのアプリを閉じる・ログアウトして約 0.8〜1.5 GB 空ける（足りるかは試さないと分からない）。(c) 別の GPU / マシンで動かす。(d) A6 はここで止めて C に進む。
   - 前提: B4
   - 完了条件: DS・SR・route 完走数・VRAM 使用量の最大値を `docs/baseline.md` に記録
   - 懸念: RTX 3080 Ti（12GB）で CARLA とモデルを同時に載せると足りない可能性。足りなければ `CARLA_EXTERNAL=1` や低解像度設定を試し、それでも駄目なら `[!]`
