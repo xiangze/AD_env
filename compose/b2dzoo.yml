@@ -77,8 +77,9 @@ services:
       - ${HOST_DATA_ROOT:-/mnt/data}/carla/0.9.15:/opt/carla
       - ${HOST_DATA_ROOT:-/mnt/data}/b2d_eval:/workspace/eval
       - ${HOST_CKPT_DIR:-/mnt/ckpts}/b2dzoo:/workspace/ckpts:${B2D_CKPT_MODE:-ro}
-      # AD_env control code, live-mounted (edit and re-run without rebuilding)
+      # AD_env control code and the b2dzoo tools, live-mounted (edit and re-run without rebuilding)
       - ./closedloop:/workspace/ad_closedloop:ro
+      - ./docker/b2dzoo/tools:/workspace/tools:ro
       - ./e2e_mpc_bridge:/workspace/ad_control/e2e_mpc_bridge:ro
       - ./src/control/lqr_tracker.py:/workspace/ad_control/lqr_tracker.py:ro
       - ./src/adenv:/workspace/ad_control/adenv:ro   # 参照軌道生成(adenv.control)
@@ -99,6 +100,7 @@ services:
       # hydra_next_eval.py loads ./Bench2DriveZoo/data/infos/train_4096_t2d_latestv2.pkl at model build
       - ${HOST_CKPT_DIR:-/mnt/ckpts}/hydranext/infos:/workspace/zoo/hydranext/data/infos:ro
       - ./closedloop:/workspace/ad_closedloop:ro
+      - ./docker/b2dzoo/tools:/workspace/tools:ro
       - ./e2e_mpc_bridge:/workspace/ad_control/e2e_mpc_bridge:ro
       - ./src/control/lqr_tracker.py:/workspace/ad_control/lqr_tracker.py:ro
       - ./src/adenv:/workspace/ad_control/adenv:ro   # 参照軌道生成(adenv.control)

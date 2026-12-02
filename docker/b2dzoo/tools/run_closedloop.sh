@@ -17,6 +17,10 @@
 #                      model and CARLA on different physical GPUs.
 #     MAX_RESTARTS     restarts after a CARLA crash (default 20; RESUME skips finished routes)
 #     CARLA_EXTERNAL=1 + CARLA_HOST/CARLA_PORT : use an already running CARLA server
+#     CARLA_QUALITY    Low | Epic (default: unset = CARLA's default, Epic). Low needs much less
+#                      VRAM (CARLA + model on one 12 GB GPU), but the camera images differ from
+#                      the Epic data the models were trained on: compare Low runs only with Low
+#                      runs, never with published Bench2Drive scores. Default TAG gets "_low".
 #
 #   output: $B2D_EVAL_ROOT/<TAG>/
 #     result.json          leaderboard checkpoint (per-route records)
@@ -73,10 +77,23 @@ if [ "${CARLA_EXTERNAL:-0}" != 1 ] && [ ! -x "${CARLA_ROOT}/CarlaUE4.sh" ]; then
     echo "CARLA not found at ${CARLA_ROOT} (make b2d-carla)"; exit 2
 fi
 
+# The evaluator builds CARLA's command from $CARLA_ROOT/CarlaUE4.sh with fixed arguments
+# (upstream, not editable), so for CARLA_QUALITY point it at a wrapper that appends the flag.
+QSUFFIX=""
+if [ -n "${CARLA_QUALITY:-}" ]; then
+    case "${CARLA_QUALITY}" in Low|Epic) ;; *) echo "CARLA_QUALITY must be Low or Epic"; exit 2 ;; esac
+    [ "${CARLA_EXTERNAL:-0}" = 1 ] && { echo "CARLA_QUALITY is not applied with CARLA_EXTERNAL=1"; exit 2; }
+    QDIR="$(mktemp -d /tmp/carla_q.XXXX)"
+    printf '#!/bin/sh\nexec "%s/CarlaUE4.sh" "$@" -quality-level=%s\n' "${CARLA_ROOT}" "${CARLA_QUALITY}" > "${QDIR}/CarlaUE4.sh"
+    chmod +x "${QDIR}/CarlaUE4.sh"
+    export CARLA_ROOT="${QDIR}"
+    [ "${CARLA_QUALITY}" = Low ] && QSUFFIX="_low"
+fi
+
 bash "${TOOLS}/b2d_links.sh"
 cd "${B2D}" || exit 1
 
-TAG="${TAG:-${ALGO}_${CONTROLLER}_${RNAME}}"
+TAG="${TAG:-${ALGO}_${CONTROLLER}_${RNAME}${QSUFFIX}}"
 OUT="${EVAL_ROOT}/${TAG}"
 mkdir -p "${OUT}/save" "${OUT}/logs"
 
@@ -115,7 +132,7 @@ kill_carla() {
 
 {
     echo "algo=${ALGO} controller=${CONTROLLER} longitudinal=${B2D_LONGITUDINAL:-pid} routes=${ROUTES_XML} (${N_ROUTES})"
-    echo "agent=${TEAM_AGENT}"; echo "config=${TEAM_CONFIG}"; echo "zoo=${ZOO_ROOT} carla_external=${CARLA_EXTERNAL:-0}"
+    echo "agent=${TEAM_AGENT}"; echo "config=${TEAM_CONFIG}"; echo "zoo=${ZOO_ROOT} carla_external=${CARLA_EXTERNAL:-0} carla_quality=${CARLA_QUALITY:-default(Epic)}"
     echo "gpus: NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-?} model=${MODEL_GPU} carla=${CARLA_GPU} (container indices)"
     (cd "${ZOO_ROOT}" && git rev-parse HEAD 2>/dev/null || true)
 } > "${OUT}/run_info.txt"

@@ -25,6 +25,8 @@ CONTROLLER   ?= pid
 LONGITUDINAL ?= pid
 ROUTES       ?= dev10
 TAG          ?=
+# CARLA_QUALITY=Low: CARLA + model fit on one 12 GB GPU, but scores are only comparable among Low runs
+CARLA_QUALITY ?=
 ALGOS        ?= uniad_tiny vad hydranext
 CONTROLLERS  ?= pid lqr
 B2D_SVC       = $(if $(filter hydranext,$(1)),b2d-hydranext,b2d-zoo)
@@ -84,9 +86,9 @@ b2d-test: b2d-up ## 追従器のテスト（CARLA・GPU 不要）
 b2d-carla-up: ## 外部 CARLA サーバを起動（profile external-carla）
 	$(B2D_COMPOSE) --profile external-carla up -d b2d-carla
 
-b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up) ## 閉ループ評価（ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|xml>）
+b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up) ## 閉ループ評価（ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|xml> CARLA_QUALITY=<Low>）
 	$(B2D_EXEC) -e B2D_CONTROLLER=$(CONTROLLER) -e B2D_LONGITUDINAL=$(LONGITUDINAL) \
-	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) \
+	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) -e CARLA_QUALITY=$(CARLA_QUALITY) \
 	  $(if $(MODEL_GPU),-e B2D_MODEL_GPU=$(MODEL_GPU)) $(if $(CARLA_GPU),-e B2D_CARLA_GPU=$(CARLA_GPU)) \
 	  $(call B2D_SVC,$(ALGO)) bash /workspace/tools/run_closedloop.sh $(ALGO) $(ROUTES)
 

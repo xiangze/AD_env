@@ -22,7 +22,7 @@
 ## Phase C: 機能追加
 （前提: Phase A の A1〜A5 と、Phase B の B1〜B5 が `[x]`。各項目の「前提」が `[x]` でなければ着手しない）
 
-- [!] A6 CARLA 閉ループのスモーク — `make b2d-matrix`（dev10 ルート、pid / lqr）
+- [~] A6 CARLA 閉ループのスモーク — `make b2d-matrix`（dev10 ルート、pid / lqr）
   - 2026-12-02 人間の判断で「全部やる」（b2dzoo ビルド、CARLA と重みのダウンロード、dev10 を pid / lqr で）。始める前に止まった:
     1. ディスクの空きが 11 GB（/ = /mnt/data、782 GB 中 748 GB 使用、99%）。CARLA 0.9.15 だけで約 20 GB、b2dzoo イメージはさらに数十 GB 要る。
     2. `make b2d-dirs` が作る /mnt/data/carla/0.9.15、/mnt/data/b2d_eval、/mnt/ckpts/b2dzoo、/mnt/ckpts/hydranext/infos は、親が root 所有でエージェントには作れない。
@@ -34,6 +34,9 @@
   - 2026-12-02 21:40 中断: CARLA が起動せず（出力なしで exit 1）、評価器が 10 分のタイムアウトを 8 回繰り返して 0/10 ルート。原因: NVIDIA Container Toolkit が入れる Vulkan の ICD（/etc/vulkan/icd.d/nvidia_icd.json）が libGLX_nvidia を指しており、X の無いコンテナでは ERROR_INCOMPATIBLE_DRIVER（ドライバ 580）。libEGL_nvidia を指す docker/b2dzoo/nvidia_icd_egl.json を compose/b2dzoo.yml で全サービスに mount し、VK_ICD_FILENAMES で選ぶようにした（CARLA 0.9.15 起動・接続を確認、VRAM 約 6 GB）。verify_env.py の Vulkan チェックは vulkaninfo が失敗しても OK と出していた（1.2.131 に --summary が無い）ので、失敗なら FAIL にした（イメージに焼き込みなので次の b2d-build で反映、今回は docker cp で確認）。
   - 2026-12-02 21:55 再開 → 22:1x 停止（VRAM 不足）: CARLA は起動し RouteScenario_3514 の走行まで進んだが、モデルが torch.cuda.OutOfMemoryError（544 MiB を確保できず、空き 16 MiB、PyTorch 予約 1.58 GiB）で AgentError、ルートは FAILURE。GPU 12 GB の内訳: デスクトップ（Xorg 607 MB、gnome-shell 115 MB、VS Code 226 MB、ブラウザ系 495 MB）で約 1.5 GB、CARLA 約 7 GB、残り約 2 GB にモデルが入らない。指示どおり [!] で止める。ログ logs/agent/A6-eval-pid.log、/mnt/data/b2d_eval/uniad_tiny_pid_dev10/。
   - 質問: どれで続けるか。(a) CARLA を -quality-level=Low で動かす（VRAM が大きく減るが、カメラ画像が学習時の Epic と変わるので公表値とは比べられない。pid と lqr の比較には使える）。(b) デスクトップのアプリを閉じる・ログアウトして約 0.8〜1.5 GB 空ける（足りるかは試さないと分からない）。(c) 別の GPU / マシンで動かす。(d) A6 はここで止めて C に進む。
+  - 2026-12-02 人間の判断で (b)。デスクトップ側の GPU 使用が 1524 → 695 MiB（約 830 MB 空いた）。実行中: make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER=pid TAG=uniad_tiny_pid_dev10_r2 → lqr（TAG=…_r2）→ b2d-compare 2026-12-02 再開（OOM で失敗した uniad_tiny_pid_dev10/ は RESUME で引き継がないよう別ディレクトリに）
+  - 2026-12-02 (b) でも VRAM 不足: RouteScenario_3514 で再び OutOfMemoryError（544 MiB を確保できず、空き 335 MiB、PyTorch 予約 2.11 GiB）。前回より約 320 MB 先まで進んだが足りない。残りのデスクトップ分（Xorg 約 400 MB、gnome-shell 約 90 MB、VS Code 約 120 MB）はこのセッションを止めないと空けられない。質問: (a) -quality-level=Low にするか、(c)/(d) か。
+  - 2026-12-02 人間の判断で (a)。run_closedloop.sh に CARLA_QUALITY=Low|Epic を追加（評価器は $CARLA_ROOT/CarlaUE4.sh を固定引数で起動するので、-quality-level を足す wrapper に CARLA_ROOT を向ける。既定 TAG に _low）。make b2d-eval CARLA_QUALITY=Low で渡る。docker/b2dzoo/tools を compose で live mount にした（イメージを作り直さずに直せる）。Low・1600x900 カメラ 6 台で GPU 使用 5.9 GB（デスクトップ込み）。**Low の結果は Low 同士でしか比べない**（学習データは Epic）。実行中: make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CARLA_QUALITY=Low CONTROLLER=pid → lqr → b2d-compare 2026-12-02 再開
   - 前提: B4
   - 完了条件: DS・SR・route 完走数・VRAM 使用量の最大値を `docs/baseline.md` に記録
   - 懸念: RTX 3080 Ti（12GB）で CARLA とモデルを同時に載せると足りない可能性。足りなければ `CARLA_EXTERNAL=1` や低解像度設定を試し、それでも駄目なら `[!]`
