@@ -1,7 +1,7 @@
 # AD_env 評価環境マップ
 
 > 対象: `xiangze/AD_env` ブランチ `withb2dzoo`（96e9fa3 + master 59a39be + cosim/GPU チェック修正 + SparseDrive/V2 協調シミュレーション + 複数 GPU 割り当て）／ 2026-11-26 時点
-> 出典: `compose/docker-compose.yml`, `compose.*.yml`, `Makefile`, `Makefile.*`
+> 出典: `compose/*.yml`, `Makefile`, `make/*.mk`（2026-12-02 の B6 で `compose/`・`make/`・`docker/`・`src/` に整理。旧 Hydra-NeXt 構成は削除）
 
 E2E プランナ（UniAD / VAD ほか）と制御（acados・LQR・PID）を、開ループと閉ループの両方で評価するための 5 系統のコンテナ構成。
 どのコンテナがどのデータを読み、どのコマンドで動くかをまとめた。

@@ -48,7 +48,7 @@ Hydra-NeXt は Bench2DriveZoo のフォークで、どちらも `mmcv` と `adzo
 ### CARLA の扱い（既存 compose/multimodel.yml の構成からの変更点）
 
 - Bench2Drive の `leaderboard_evaluator.py` は、**自分で `CarlaUE4.sh` を起動してから** localhost に接続する。
-  既存の `carla-server` サービス + `CARLA_HOST` 環境変数という構成は、未改造の評価器では使われていなかった。
+  以前の `carla-server` サービス + `CARLA_HOST` 環境変数という構成は、未改造の評価器では使われていなかった（B6 で削除）。
   本構成では、公式と同じく評価コンテナ内で CARLA を起動する（クラッシュ時の再起動も評価器と
   `run_closedloop.sh` が行う）。
 - UE4 は root では起動しないため、実行ユーザは非 root（`b2d`、UID はビルド時にホストの `id -u` に合わせる）。

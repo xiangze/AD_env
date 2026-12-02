@@ -1,3 +1,5 @@
+> **以前の README。** 2026-12-02 まで README だった、ホストに venv を作って UniAD / WorldEngine を構築する手順。今の構成は Docker 環境なので、[README](../../README_jp.md) から始めること。
+
 # UniAD v2.0 + WorldEngine — 統合環境構築ガイド (conda なし)
 ## End-to-End 事前学習 × 世界モデル × RL ポストトレーニング
 

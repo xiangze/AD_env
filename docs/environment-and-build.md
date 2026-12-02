@@ -183,14 +183,15 @@ TEAM_AGENT=hydra_next_agent.py TEAM_CONFIG=<eval_cfg>+<ckpt> ALGO=hydranext \
 | docker/vad.Dockerfile | VAD(独立スタック cu111) |
 | docker/sparsedrive.Dockerfile | SparseDrive v1(cu116, nuScenes) |
 | docker/sparsedrivev2.Dockerfile | SparseDriveV2(NAVSIM) |
-| Dockerfile.closedloop | Hydra-NeXt(CARLA 0.9.15 + Bench2Drive) |
-| compose/multimodel.yml | 共有データレイク + 3モデル + CARLA の重ね合わせ |
+| docker/b2dzoo.Dockerfile / compose/b2dzoo.yml / make/b2dzoo.mk | CARLA 閉ループ(UniAD / VAD / Hydra-NeXt、Bench2DriveZoo ベース) |
+| docker/acados.Dockerfile / compose/acados.yml / make/acados.mk | 追従制御(acados / LQR) |
+| compose/multimodel.yml | 共有データレイク + 3 モデル(UniAD / VAD / SparseDrive)の重ね合わせ |
 | compose/sparsedrivev2.yml / make/sparsedrivev2.mk | SparseDriveV2 の重ね合わせ / `sv2-*` ターゲット(Makefile から -include) |
 | docker/sparsedrivev2.Dockerfile.dockerignore | SparseDriveV2 ビルド専用 context 制限(docker/sparsedrivev2/ のみ送る) |
 | docker/sparsedrivev2/ | conda env 定義・entrypoint・重み/データ DL・verify_env.py |
 | compose/sparsedrive(v2).yml | SparseDrive 各版のサービス |
 | scripts/prepare_data.sh | 生データ展開 + モデル別 info 生成(raw\|uniad\|vad\|sparsedrive\|all) |
-| Makefile.* | 各モデルのビルド/起動/評価ターゲット |
+| Makefile / make/*.mk | 各モデルのビルド/起動/評価ターゲット(`make help` に一覧) |
 
 ---
 
@@ -226,7 +227,7 @@ TEAM_AGENT=hydra_next_agent.py TEAM_CONFIG=<eval_cfg>+<ckpt> ALGO=hydranext \
   `build_ext --inplace` + サービスごとの `ZOO_ROOT`/`PYTHONPATH` で切り替える(`b2d-zoo` / `b2d-hydranext`)。
 - 上流 setup.py は `torch.cuda.is_available()` のときしか CUDA 拡張をビルドしない。ビルド時に
   `FORCE_CUDA=1` を見るパッチを当てる(当てないと CPU 版が黙って入る)。
-- Bench2Drive の評価器は自分で CarlaUE4.sh を起動する。既存の carla-server + `CARLA_HOST` は使われない。
+- Bench2Drive の評価器は自分で CarlaUE4.sh を起動する。以前の carla-server + `CARLA_HOST` の構成は使われていなかった(B6 で削除)。
   UE4 は root で起動しないので非 root ユーザで動かし、Vulkan ICD のため `NVIDIA_DRIVER_CAPABILITIES=all` にする。
 - 公式の `run_evaluation*.sh` は `CARLA_ROOT=YOUR_CARLA_PATH` と 8 GPU 分割がハードコードされているため、
   `docker/b2dzoo/tools/run_closedloop.sh`(1 GPU、クラッシュ時は RESUME で再起動)を使う。

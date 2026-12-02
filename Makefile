@@ -35,6 +35,10 @@ prepare-mini: ## nuScenes mini の展開・motion anchor・info pkl を用意（
 # ダウンロードだけ手動 → あとは prepare-mini → eval-uniad-openloop の2手
 eval-mini: prepare-mini up-uniad2 eval-uniad-openloop ## prepare-mini → UniAD 起動 → 開ループ評価
 
+##@ チェック
+check: ## 速いチェック（runs/ 契約・video_eval のテストと compileall。Makefile.runs の check）
+	$(MAKE) --no-print-directory -f Makefile.runs check
+
 ##@ ヘルプ
 help: ## このヘルプ（HELP_FILTER=<正規表現> でターゲット名を絞り込み）
 	@echo "=== AD_env（make <ターゲット>） ==="

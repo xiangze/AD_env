@@ -51,7 +51,13 @@
   - 2026-12-02: make help を自動生成にした（make/help.mk。ターゲット行末の `## 説明` と `##@ 見出し` を集める。HELP_FILTER=<正規表現> で絞り込み、b2d-help / sv2-help は接頭辞で絞った一覧）。130 ターゲットに説明を付けた（内部用の gpu-check-% と b2d-dirs は除く）。
   - 整理: 効いていなかった重複定義を削除（VAD_CONFIG / VAD_CKPT が 4 か所、DATA_ROOT、N / TF / WB。実際に効いていた値は変えていない。VAD_CONFIG は VAD_base_stage_2.py）。`prep-*` の 1 行レシピを 2 行に分けた。B6 で直し損ねた cosim-smoke の `lqr_tracker.py` → `src/control/lqr_tracker.py`。
   - 確認: 131 ターゲットの `make -n` の出力を整理の前後で比較し、違うのは help / b2d-help / sv2-help / cosim-smoke だけ（ほかは `$(shell date)` の時刻だけの差）。`tests/test_make_help.py`（説明の無いターゲットが無いこと、make help に全部載ること）を CI に追加。
-- [ ] B8 ドキュメント一本化
+- [x] B8 ドキュメント一本化
+  - 2026-12-02（人間の判断: README は短い入口に書き直す、英語版と日本語版は両方残す、AD_env_evaluation_map.md はルートに残す）。
+  - README.md（英語）と README_jp.md（日本語）を短い入口に書き直した: できること、必要なもの、はじめかた（make help ほか）、compose の使い方（--project-directory .）、構成、ドキュメント一覧、テスト。以前の README（ホスト venv の構築手順）は docs/legacy/venv_setup_en.md・venv_setup_jp.md に移し、冒頭に注記を付けた。
+  - 古い記述を直した: AD_env_evaluation_map.md の出典、environment-and-build.md のファイル一覧（削除した Dockerfile.closedloop・Makefile.*）、carla-server の記述（B6 で削除と明記）。
+  - CLAUDE.md の「make check」が動かなかった（check は Makefile.runs にしか無い）ので、Makefile に check を足した（Makefile.runs の check を呼ぶ）。
+  - 確認: Markdown の相対リンク切れなし、README のコマンドはすべて実在、make check・tests/test_make_help.py が通る。
+  - 残り: AGENTS.md のパスの記述は古い（未コミットの変更があるのでエージェントは直していない）。
 
 ## Phase C: 機能追加
 - [ ] A6 CARLA 閉ループのスモーク（dev10, pid / lqr）
