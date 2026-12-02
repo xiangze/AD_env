@@ -45,6 +45,7 @@
   - 移動（1ad42cc）: docker/<name>.Dockerfile、compose/、make/*.mk、src/control/、src/tools_cosim/、src/adenv/、scripts/、docs/、requirements/。compose はすべて `--project-directory .` で呼ぶ（config で確認: context もマウント元もルート基準）。未追跡のファイルは動かしていない。`.env` は触っていない。
   - 確認: compose config 6 通り、make -n、shellcheck、hadolint が通る。きれいなツリーで Python 3.8 / 3.11 とも 182 passed・2 skipped。make -f Makefile.runs check も通る。acados の replay・rollout 8 ファイルが移動前と同一。uniad2・vad コンテナで extract_plan.py の出力が B5 と同一。make prep-uniad / prep-vad は読み飛ばし（info は不変）。
   - verify_env.py の代わり: 移した Dockerfile でビルド済みのイメージを再ビルド。base はキャッシュで同一、acados は新しい adenv を含めて成功。uniad2・vad は別ビルダーで作られていてキャッシュが無く作り直しになった（成功。uniad2:b6-test / vad:b6-test として残し、:latest は基準値を取った元のイメージに戻した）。algengine はキャッシュ無しだと mmcv の _ext の import で失敗する既存の問題があり、uniad2 と同じ修正（cd /tmp）で algengine:b6-test のビルドと GPU での import を確認（algengine:latest は置き換えていない）。b2dzoo・sparsedrivev2・sparsedrive・simengine は未ビルドのまま（A1 と同じ）。
+  - 2026-12-02 人間の判断: uniad2 / vad / algengine の :b6-test を :latest にした（以前の :latest は uniad2 fe3e7db70c22、vad abb518152710、algengine 172cbde24690。タグは外れたがイメージは残っている）。**A2・A3 の基準値は以前のイメージで取ったものなので、取り直しが必要。** src/tools_cosim/dump_plan.py は残す（git には入れない）。
   - 残り: AGENTS.md のパスの記述（compose.<x>.yml、run_cosim.py、tools_cosim/ など）は古い。AGENTS.md にはこのリポジトリで未コミットの変更があるので、エージェントは直していない。.env に COMPOSE_FILE を書いている場合は compose/ 付きのパスに直す必要がある。
 - [ ] B7 Makefile 整理・`make help` 自動生成
 - [ ] B8 ドキュメント一本化
