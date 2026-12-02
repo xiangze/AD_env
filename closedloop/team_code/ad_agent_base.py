@@ -20,6 +20,12 @@ What it changes on top of the upstream team_code agents:
    picking a different algorithm for a different batch size); only the peak activation memory
    drops. Needed to fit uniad_tiny next to Epic CARLA on a 12 GB GPU (A6 in TODO.md).
 
+4. CUDA library warm-up (always): setup() creates the cuSOLVER / cuBLAS / cuDNN handles with tiny
+   ops before the first inference. These handles are created lazily and take GPU memory outside
+   PyTorch's cache; created in the middle of the first frame (torch.linalg.inv in UniAD's
+   velo_update) they found no free memory next to CARLA and failed with
+   CUSOLVER_STATUS_INTERNAL_ERROR. Output-neutral: the same handles, just created earlier.
+
 Usage (see ad_uniad_agent.py etc.):
     class ADUniadAgent(ADAgentMixin, UniadAgent): pass
 """
@@ -73,6 +79,24 @@ def chunked_forward(forward, k):
     return wrapped
 
 
+def warm_up_cuda_libraries():
+    """Create the lazily-initialised CUDA library handles now (see the module docstring, 4.)."""
+    try:
+        import torch
+    except ImportError:
+        return False
+    if not torch.cuda.is_available():
+        return False
+    with torch.no_grad():
+        eye = torch.eye(4, device="cuda")
+        torch.linalg.inv(eye)                                   # cuSOLVER
+        eye @ eye                                               # cuBLAS
+        torch.nn.functional.conv2d(torch.zeros(1, 1, 8, 8, device="cuda"),
+                                   torch.zeros(1, 1, 3, 3, device="cuda"))   # cuDNN
+        torch.cuda.synchronize()
+    return True
+
+
 def chunk_backbone(model, k):
     """Apply chunked_forward to model.img_backbone (UniAD / VAD / Hydra-NeXt). Returns True if applied."""
     backbone = getattr(model, "img_backbone", None)
@@ -97,11 +121,12 @@ class ADAgentMixin:
         self.pidcontroller = make_tracker_from_env()
         self._ad_save_images = os.environ.get("B2D_SAVE_IMAGES", "0") == "1"
         self._ad_metric_flush = max(1, int(os.environ.get("B2D_METRIC_FLUSH_STEPS", "100")))
+        warmed = warm_up_cuda_libraries()
         chunk = int(os.environ.get("B2D_BACKBONE_CHUNK", "0") or 0)
         chunked = chunk_backbone(getattr(self, "model", None), chunk)
         print(f"[AD_env] {type(self).__name__}: controller={self.pidcontroller.controller} "
               f"longitudinal={self.pidcontroller.longitudinal} save_images={self._ad_save_images} "
-              f"backbone_chunk={chunk if chunked else 0}",
+              f"backbone_chunk={chunk if chunked else 0} cuda_warmup={warmed}",
               flush=True)
 
     # ---- light save ----------------------------------------------------------
