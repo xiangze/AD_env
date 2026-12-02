@@ -4,6 +4,7 @@
 #             tests/test_golden_plan_to_reference.py（参照軌道生成 4 実装の golden。B3）
 #             tests/test_plan_npz.py（plan.npz の仕様と検証関数。B5）
 #             tests/test_make_help.py（make help の自動生成。B7）
+#             tests/test_collect_metrics.py（全系統の指標の集約。C1）
 #   - compose: compose/docker-compose.yml と compose/ の各ファイルの重ね合わせを .env.example で検証
 #             （compose ファイルは compose/ にあるので --project-directory . を付ける）
 #   - make -n: 主なターゲットの dry-run
@@ -34,7 +35,7 @@ jobs:
       - name: deps
         run: pip install "numpy<2" scipy pytest pyyaml
       - name: pytest
-        run: python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py
+        run: python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py
 
   static:
     runs-on: ubuntu-22.04

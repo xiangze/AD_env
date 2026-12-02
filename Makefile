@@ -9,7 +9,7 @@
 #
 # ② ③ ④ は base さえできれば並列ビルド可能
 # ============================================================
-.PHONY: help build-base build-uniad2 build-algengine build-simengine \
+.PHONY: help collect-metrics build-base build-uniad2 build-algengine build-simengine \
         build-all build-parallel \
         up-uniad2 up-algengine up-simengine up-all \
         train-stage1 train-stage2 train-rl \
@@ -38,6 +38,11 @@ eval-mini: prepare-mini up-uniad2 eval-uniad-openloop ## prepare-mini → UniAD 
 ##@ チェック
 check: ## 速いチェック（runs/ 契約・video_eval のテストと compileall。Makefile.runs の check）
 	$(MAKE) --no-print-directory -f Makefile.runs check
+
+##@ 指標の集約
+METRICS_SOURCES ?= docs/metrics_sources.json
+collect-metrics: ## 全系統の指標を 1 つの表に（docs/metrics_sources.json → docs/metrics_table.{csv,json}。定義は docs/metrics.md）
+	python3 src/tools_eval/collect_metrics.py $(METRICS_SOURCES) --csv docs/metrics_table.csv --json docs/metrics_table.json
 
 ##@ ヘルプ
 help: ## このヘルプ（HELP_FILTER=<正規表現> でターゲット名を絞り込み）

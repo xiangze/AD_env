@@ -43,6 +43,7 @@ The compose files live in `compose/`. To call compose directly, run from the rep
 | `src/control/` | Tracking control (`run_cosim.py`, `lqr_tracker.py`, `uniad_vad_acados_mpc.py`) |
 | `src/adenv/` | Shared code (reference generation `adenv.control`, plan.npz validation `adenv.plan_npz`) |
 | `src/tools_cosim/` | Plan export, rollout and summary scripts |
+| `src/tools_eval/` | Collects every track's metrics into one table (`collect_metrics.py`) |
 | `closedloop/` | CARLA closed-loop agents and the tracker (`trajectory_tracker.py`) |
 | `scripts/` | Data preparation, GPU checks and other scripts |
 | `tests/`, `scripts/tests/`, `closedloop/tests/` | Tests (no GPU or submodules needed) |
@@ -62,6 +63,7 @@ Most documents are in Japanese.
 | [docs/plan_npz_spec.md](docs/plan_npz_spec.md) | plan.npz (the plan hand-off file) specification |
 | [docs/reference_diff.md](docs/reference_diff.md) | Reference-generation decisions and how the four pre-merge implementations differed |
 | [docs/baseline.md](docs/baseline.md) | Evaluation baselines (open loop, tracking) and what replay / rollout mean |
+| [docs/metrics.md](docs/metrics.md) | Metric names and definitions for the all-track table (`make collect-metrics` → `docs/metrics_table.csv`) |
 | [runs/README.md](runs/README.md) | Where evaluation results (runs/) go and how they are compared |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [TODO.md](TODO.md) | Instructions and the work list for coding agents (Claude Code / Codex) |
 | [docs/legacy/](docs/legacy/) | The previous README (host venv setup; [English](docs/legacy/venv_setup_en.md) / [Japanese](docs/legacy/venv_setup_jp.md)) |
@@ -69,7 +71,7 @@ Most documents are in Japanese.
 ## Tests
 
 ```bash
-python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py
+python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py
 make check                     # the check target of Makefile.runs (runs/ contract, video_eval)
 ```
 

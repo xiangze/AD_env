@@ -41,7 +41,8 @@
   - 完了条件: DS・SR・route 完走数・VRAM 使用量の最大値を `docs/baseline.md` に記録
   - 懸念: RTX 3080 Ti（12GB）で CARLA とモデルを同時に載せると足りない可能性。足りなければ `CARLA_EXTERNAL=1` や低解像度設定を試し、それでも駄目なら `[!]`
 
-- [ ] C1 全系統の指標を 1 つの表に集約
+- [x] C1 全系統の指標を 1 つの表に集約
+  - 2026-12-03 完了: `src/tools_eval/collect_metrics.py`（`tools_eval/` は B6 の構成に合わせて `src/` の下）、`make collect-metrics`、入力 `docs/metrics_sources.json`、出力 `docs/metrics_table.{csv,json}`、定義 `docs/metrics.md`。`tests/test_collect_metrics.py` 21 件が通り、docs/baseline.md の A2・A3・A5・B4 の値を再生成できる。列は指定の 7 列に、元の記録を指す `record` を足した。NAVSIM・閉ループは記録がまだ無いので読み方だけ（A6 の結果が出たら sources に足す）
   - 前提: A2〜A5（A6 は任意）
   - 内容: 開ループ（L2・衝突率）、追従（solve 率・飽和率）、NAVSIM（PDMS）、閉ループ（DS・SR）の summary を `tools_eval/collect_metrics.py` で 1 つの CSV/JSON にまとめる。列: 系統, プランナ, 制御器, データ, commit, 指標名, 値
   - 完了条件: `docs/baseline.md` の既存記録から表を再生成でき、ユニットテストが通る

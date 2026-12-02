@@ -1,0 +1,16 @@
+{
+  "tag": "uniad_tiny_lqr_dev10",
+  "routes_file": "/workspace/Bench2Drive/leaderboard/data/drivetransformer_bench2drive_dev10.xml",
+  "n_routes": 10,
+  "n_recorded": 10,
+  "driving_score": 41.237,
+  "success_rate": 20.0,
+  "status": {"Completed": 4, "Failed": 6},
+  "infractions": {"collisions_layout": 1, "collisions_pedestrian": 0, "collisions_vehicle": 3,
+                  "red_light": 1, "stop_infraction": 0, "outside_route_lanes": 2, "min_speed_infractions": 4,
+                  "yield_emergency_vehicle_infractions": 0, "scenario_timeouts": 1, "route_dev": 1,
+                  "vehicle_blocked": 2, "route_timeout": 0},
+  "driving_efficiency": 128.5,
+  "driving_smoothness": 0.412,
+  "n_metric_routes": 10
+}
