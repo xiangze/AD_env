@@ -132,7 +132,7 @@ kill_carla() {
 
 {
     echo "algo=${ALGO} controller=${CONTROLLER} longitudinal=${B2D_LONGITUDINAL:-pid} routes=${ROUTES_XML} (${N_ROUTES})"
-    echo "agent=${TEAM_AGENT}"; echo "config=${TEAM_CONFIG}"; echo "zoo=${ZOO_ROOT} carla_external=${CARLA_EXTERNAL:-0} carla_quality=${CARLA_QUALITY:-default(Epic)}"
+    echo "agent=${TEAM_AGENT}"; echo "config=${TEAM_CONFIG}"; echo "zoo=${ZOO_ROOT} carla_external=${CARLA_EXTERNAL:-0} carla_quality=${CARLA_QUALITY:-default(Epic)} pytorch_alloc_conf=${PYTORCH_CUDA_ALLOC_CONF:-default}"
     echo "gpus: NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-?} model=${MODEL_GPU} carla=${CARLA_GPU} (container indices)"
     (cd "${ZOO_ROOT}" && git rev-parse HEAD 2>/dev/null || true)
 } > "${OUT}/run_info.txt"
