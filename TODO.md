@@ -22,7 +22,7 @@
 ## Phase C: 機能追加
 （前提: Phase A の A1〜A5 と、Phase B の B1〜B5 が `[x]`。各項目の「前提」が `[x]` でなければ着手しない）
 
-- [!] A6 CARLA 閉ループのスモーク — `make b2d-matrix`（dev10 ルート、pid / lqr）
+- [~] A6 CARLA 閉ループのスモーク — `make b2d-matrix`（dev10 ルート、pid / lqr）
   - 2026-12-02 人間の判断で「全部やる」（b2dzoo ビルド、CARLA と重みのダウンロード、dev10 を pid / lqr で）。始める前に止まった:
     1. ディスクの空きが 11 GB（/ = /mnt/data、782 GB 中 748 GB 使用、99%）。CARLA 0.9.15 だけで約 20 GB、b2dzoo イメージはさらに数十 GB 要る。
     2. `make b2d-dirs` が作る /mnt/data/carla/0.9.15、/mnt/data/b2d_eval、/mnt/ckpts/b2dzoo、/mnt/ckpts/hydranext/infos は、親が root 所有でエージェントには作れない。
@@ -39,6 +39,8 @@
   - 2026-12-02 人間の判断で (a)。run_closedloop.sh に CARLA_QUALITY=Low|Epic を追加（評価器は $CARLA_ROOT/CarlaUE4.sh を固定引数で起動するので、-quality-level を足す wrapper に CARLA_ROOT を向ける。既定 TAG に _low）。make b2d-eval CARLA_QUALITY=Low で渡る。docker/b2dzoo/tools を compose で live mount にした（イメージを作り直さずに直せる）。Low・1600x900 カメラ 6 台で GPU 使用 5.9 GB（デスクトップ込み）。**Low の結果は Low 同士でしか比べない**（学習データは Epic）。2026-12-02 22:27 に dev10 / pid / Low を開始
   - 2026-12-03 00:10 停止: Low で 3 ルート（3514・3255・26405、すべて FAILURE。完走率 3.1% / 97.4% / 33.3%）を走ったあと、4 本目の RouteScenario_25381（Town05）で走行開始直後に CARLA が Signal 11（segfault）。再起動しても同じルートで即座に落ちる（20 回 × 10 分のタイムアウトを待つことになるので止めた）。切り分け（CARLA 単体、1600x900 カメラ 6 台、同期モード）: **Low だと Town03・Town05・Town11・Town12 で必ず segfault**（霧の有無に関係なし）、Town04・Town13・Town15 は動く。Epic なら Town05 も動く（ただしモデルと一緒だと VRAM 不足）。dev10 のうち Low で走れるのは 5 本（3514, 3255, 26405, 27494, 28198）。結果 /mnt/data/b2d_eval/uniad_tiny_pid_dev10_low/（3/10 記録）
   - 質問: (a) Low で走れる 5 本だけのルートファイルで pid / lqr を比べる、(b) Epic のまま VRAM を減らす工夫を試す（PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb で断片化を減らす、UE4 のテクスチャストリーミングのプールを小さくする。効くかは試さないと分からない）、(c) A6 はここで止める、のどれにするか
+  - 2026-12-03 人間の判断で (b)。PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64 で、Epic の CARLA と uniad_tiny が 12 GB に載った（RouteScenario_25381、Town05、400 フレーム・ゲーム時間 20 s を OOM なしで走行。GPU 使用の最大 11878 MiB、デスクトップ込み。ログ logs/agent/A6-exp1-split64.log）。make/b2dzoo.mk の B2D_ALLOC_CONF（既定 max_split_size_mb:64）で b2d-eval に渡し、run_info.txt に記録する。余裕は約 400 MiB しかない。
+  - 実行中: make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER=pid TAG=uniad_tiny_pid_dev10_epic → lqr（…_lqr_dev10_epic）→ b2d-compare 2026-12-03 00:40 開始（GPU 使用量を 2 秒ごとに logs/agent/A6-vram-epic.txt に記録）
   - 前提: B4
   - 完了条件: DS・SR・route 完走数・VRAM 使用量の最大値を `docs/baseline.md` に記録
   - 懸念: RTX 3080 Ti（12GB）で CARLA とモデルを同時に載せると足りない可能性。足りなければ `CARLA_EXTERNAL=1` や低解像度設定を試し、それでも駄目なら `[!]`
