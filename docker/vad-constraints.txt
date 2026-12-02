@@ -1,4 +1,4 @@
-# Dockerfile.vad 用の pip 制約(Python 3.8 / torch 1.9.1 / mmcv-full 1.4.0 / mmdet3d v0.17.1)
+# docker/vad.Dockerfile 用の pip 制約(Python 3.8 / torch 1.9.1 / mmcv-full 1.4.0 / mmdet3d v0.17.1)
 # torch は +cu111 のローカル版を入れるのでここには書かない
 numpy==1.19.5
 numba==0.48.0

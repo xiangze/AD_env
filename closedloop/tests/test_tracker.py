@@ -3,6 +3,9 @@
     # in the container (make b2d-test), or on the host:
     PYTHONPATH=closedloop/team_code:Bench2DriveZoo/team_code AD_CONTROL_ROOT=$PWD \
         python -m pytest -q closedloop/tests
+
+Runs without submodules too: if Bench2DriveZoo/team_code/pid_controller.py is absent,
+closedloop/tests/_upstream/pid_controller.py (verbatim copy, same SHA) is used instead.
 """
 import math
 import os
@@ -17,6 +20,12 @@ os.environ.setdefault("AD_CONTROL_ROOT", REPO)
 for p in (os.path.join(REPO, "closedloop", "team_code"), os.path.join(REPO, "Bench2DriveZoo", "team_code")):
     if p not in sys.path:
         sys.path.insert(0, p)
+# Without the Bench2DriveZoo submodule (e.g. CPU-only CI), use the verbatim copy of its
+# team_code/pid_controller.py pinned to the submodule SHA (see _upstream/NOTICE.md).
+_UPSTREAM_COPY = os.path.join(HERE, "_upstream")
+if not os.path.isfile(os.path.join(REPO, "Bench2DriveZoo", "team_code", "pid_controller.py")) \
+        and _UPSTREAM_COPY not in sys.path:
+    sys.path.append(_UPSTREAM_COPY)
 
 import trajectory_tracker as tt  # noqa: E402
 from pid_controller import PIDController  # noqa: E402

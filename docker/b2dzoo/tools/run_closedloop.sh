@@ -6,7 +6,7 @@
 #     algo   : uniad_tiny | uniad_base | vad | hydranext
 #     routes : dev10 (default, 10 routes, smoke test) | 220 (official Bench2Drive-220) | <path.xml>
 #
-#   environment (Makefile.b2dzoo passes these):
+#   environment (make/b2dzoo.mk passes these):
 #     B2D_CONTROLLER   pid | lqr | simple | acados  (default pid = upstream behaviour)
 #     B2D_LONGITUDINAL pid | model                  (default pid)
 #     TAG              output directory name (default <algo>_<controller>_<routes>)
@@ -74,7 +74,7 @@ if [ "${CARLA_EXTERNAL:-0}" != 1 ] && [ ! -x "${CARLA_ROOT}/CarlaUE4.sh" ]; then
 fi
 
 bash "${TOOLS}/b2d_links.sh"
-cd "${B2D}"
+cd "${B2D}" || exit 1
 
 TAG="${TAG:-${ALGO}_${CONTROLLER}_${RNAME}}"
 OUT="${EVAL_ROOT}/${TAG}"

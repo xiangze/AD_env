@@ -17,7 +17,7 @@ images:
   - 'asia-northeast1-docker.pkg.dev/$PROJECT_ID/${_SUF}/trainer:latest'
 
 # ── substitutions のデフォルト値 ──────────────────────────────
-# submit_job.sh から --substitutions=_SUF=myad で上書きされる
+# scripts/submit_job.sh から --substitutions=_SUF=myad で上書きされる
 substitutions:
   _SUF: myad
 

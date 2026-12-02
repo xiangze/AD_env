@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC1090  # source して使うファイル。venv の activate はホームの下なので追えない
 # ── 共通 ──────────────────────────────────────────────────
 export CUDA_HOME=/usr/local/cuda
 export TORCH_CUDA_ARCH_LIST="7.0;7.5;8.0;8.6;8.9;9.0"

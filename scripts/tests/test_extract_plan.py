@@ -1,4 +1,4 @@
-"""tools_cosim/extract_plan.py → run_cosim.py(LQR)の通しテスト。合成した UniAD / VAD 形式の pkl を使う。
+"""src/tools_cosim/extract_plan.py → src/control/run_cosim.py(LQR)の通しテスト。合成した UniAD / VAD 形式の pkl を使う。
 
     python3 -m pytest -q scripts/tests
 """
@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-EXTRACT = os.path.join(REPO, "tools_cosim", "extract_plan.py")
+EXTRACT = os.path.join(REPO, "src", "tools_cosim", "extract_plan.py")
 
 
 def straight_left_turn_lidar(n=6, v=5.0, dt=0.5):
@@ -74,13 +74,16 @@ def test_end_to_end_with_run_cosim_lqr(tmp_path):
     res = {"bbox_results": [{"planning_traj": straight_left_turn_lidar()[None]} for _ in range(5)]}
     _, npz = run_extract(tmp_path, res)
     csv = tmp_path / "trace.csv"
-    r = subprocess.run([sys.executable, os.path.join(REPO, "run_cosim.py"), "--controller", "lqr",
+    r = subprocess.run([sys.executable, os.path.join(REPO, "src", "control", "run_cosim.py"), "--controller", "lqr",
                         "--plan", str(npz), "--out", str(csv)], capture_output=True, text=True, cwd=REPO)
     assert r.returncode == 0, r.stderr
     rows = csv.read_text().strip().splitlines()
     assert rows[0] == "frame,a_mps2,delta_rad,solver_status,controller" and len(rows) == 6
     deltas = [float(x.split(",")[2]) for x in rows[1:]]
     assert deltas[0] > 0                                  # 左に寄る計画 → 左操舵(+)
+    # 各フレームは独立に解く(状態を持ち越さない)ので、同じ計画が続けば入力も同じ
+    accels = [float(x.split(",")[1]) for x in rows[1:]]
+    assert max(deltas) - min(deltas) < 1e-9 and max(accels) - min(accels) < 1e-9
 
 
 def test_sparsedrive_format(tmp_path):

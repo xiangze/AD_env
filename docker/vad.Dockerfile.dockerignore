@@ -1,0 +1,3 @@
+# docker/vad.Dockerfile が COPY するのは docker/vad-constraints.txt だけ
+*
+!docker/vad-constraints.txt

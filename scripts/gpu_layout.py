@@ -32,8 +32,6 @@ SERVICES = {
     "algengine":        ("GPU_ALGENGINE",     None,            "WorldEngine"),
     "simengine-head":   ("GPU_SIMENGINE",     None,            "WorldEngine"),
     "simengine-worker": ("GPU_SIMENGINE",     None,            "WorldEngine"),
-    "hydranext":        ("GPU_LEGACY_CL",     "CL_GPUS",       "旧 CARLA"),
-    "carla-server":     ("GPU_LEGACY_CL",     "CL_GPUS",       "旧 CARLA"),
 }
 DEFAULT = "0"
 
@@ -144,7 +142,6 @@ def suggest(n):
         lines += [f"{v}={val}" for v in vars_]
     if n >= 5:
         lines += ["B2D_MODEL_GPU=0", "B2D_CARLA_GPU=1"]
-    lines.append("GPU_LEGACY_CL=0")
     return "\n".join(lines)
 
 
