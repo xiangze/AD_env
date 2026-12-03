@@ -268,3 +268,14 @@
   3. verify_env.py の Vulkan チェック（失敗しても OK と出していた）
   4. VRAM: `CARLA_QUALITY=Low` は Town03・05・11・12 で CARLA が segfault するので使えない。Epic のまま、PyTorch の `max_split_size_mb:64`、backbone を 2 カメラずつ（出力はビット単位で同じ）、cuSOLVER などのハンドルを setup で作る、の 3 つで 12 GB に収めた
 - 前の試行の結果（参考。比較には使わない）: OOM で落ちたもの uniad_tiny_pid_dev10/、_r2/、_epic/、_epic2/。Low で 3 本だけ走ったもの uniad_tiny_pid_dev10_low/。実験 exp_epic_split64/。どれも /mnt/data/b2d_eval/ に残してある（消していない）
+
+## C1 全系統の指標の表 — 2026-12-03
+- commit: このあとのコミット（agent/C1-collect-metrics）
+- コマンド: `make collect-metrics`（`src/tools_eval/collect_metrics.py docs/metrics_sources.json` → `docs/metrics_table.csv` / `.json`）
+- 入力: `docs/metrics_sources.json`。この文書の A2・A3（取り直し）と B4 の元ファイル（`logs/agent/rebase-A2-eval-mini.log`、`logs/agent/rebase-A3-eval-vad.log`、`/mnt/data/cosim/control/*`）。10 項目 → 79 行
+- 列: record, track, planner, controller, data, commit, metric, value（1 行 = 1 指標）。指標名と定義は `docs/metrics.md`
+- 確認: `tests/test_collect_metrics.py`（21 件）。元ファイルの写し（`tests/fixtures/metrics/`）から、この文書の A2・A3・A5・B4 の表の値（L2、衝突率、solve 率、|a| p95、飽和率、δ の向き、rollout の誤差・失敗率）が同じになることを確かめる
+- 決めたこと:
+  - UniAD と VAD の L2・衝突率は定義が違うので別の名前にした。UniAD は時刻 t の 1 点（`l2_at_{t}s`）、VAD は 0〜t の平均（`l2_avg_upto_{t}s`）。`runs/README.md` の `l2_1s` などはどちらか分からないので使わない。
+  - 割合は 0〜1。Bench2Drive の `success_rate` だけは 0〜100（元の表記のまま）。
+  - NAVSIM（PDMS）と閉ループ（DS・SR）は読み方（adapter）だけ用意した。まだ記録が無いので `docs/metrics_sources.json` には入れていない（NAVSIM の fixture は形式確認用の合成データ）。A6 の結果は出たら足す。

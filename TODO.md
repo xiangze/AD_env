@@ -42,14 +42,15 @@
   - 2026-12-03 人間の判断で (b)。PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:64 で、Epic の CARLA と uniad_tiny が 12 GB に載った（RouteScenario_25381、Town05、400 フレーム・ゲーム時間 20 s を OOM なしで走行。GPU 使用の最大 11878 MiB、デスクトップ込み。ログ logs/agent/A6-exp1-split64.log）。make/b2dzoo.mk の B2D_ALLOC_CONF（既定 max_split_size_mb:64）で b2d-eval に渡し、run_info.txt に記録する。余裕は約 400 MiB しかない。
   - 2026-12-03 00:40 dev10 / Epic を始めたが、最初の RouteScenario_3514（Town13。大きい地図で CARLA 単体 9.47 GB）で再び OOM（544 MiB に対して空き 538.8 MiB、5 MiB 足りない）。落ちたのは ResNet の batch norm（6 カメラ分の活性 6×256×232×400×4 B ≈ 570 MB）。UE4 のテクスチャプールを -ini / -ExecCmds で小さくしても CARLA の使用量は変わらなかった。
   - 対策: closedloop/team_code/ad_agent_base.py に B2D_BACKBONE_CHUNK（画像 backbone をカメラ k 台ずつ回し、出力は確保済みの配列に書く）。uniad_tiny の実物で確認: k=2 で出力はビット単位で同じ、backbone のピーク 1768 → 1091 MiB（k=1 は cuDNN のアルゴリズムが変わり相対 3e-4 ずれるので使わない）。make の既定 B2D_BACKBONE_CHUNK=2、run_info.txt に記録。テスト closedloop/tests/test_backbone_chunk.py（numpy で、torch 不要）
-  - 実行中: make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER=pid TAG=uniad_tiny_pid_dev10_epic2 → lqr（…_lqr_dev10_epic2）→ b2d-compare 2026-12-03 01:20 開始（GPU 使用量を logs/agent/A6-vram-epic2.txt に記録）
+  - 2026-12-03 01:20 epic2: backbone は通ったが、最初のフレームの torch.linalg.inv で CUSOLVER_STATUS_INTERNAL_ERROR（cuSOLVER のハンドルを作る分の GPU メモリが無い）。agent の setup で cuSOLVER / cuBLAS / cuDNN のハンドルを先に作るようにして epic3 で再開
   - 2026-12-03 02:06 人間がブランチを master に切り替えた直後に、エージェントが make b2d-test（b2d-up を含む）を流し、master の compose で b2d コンテナが作り直されて評価が中断した（pid は 2 本記録済みのところ）。agent/A6-carla-smoke に戻し、C1 ブランチにあった A6 のコミット 4 つを cherry-pick、コンテナを作り直して RESUME で再開した
   - 2026-12-03 09:00 完了: pid DS 48.82 / SR 0 % / 完走 7/10、lqr DS 23.86 / SR 0 % / 完走 3/10、GPU 使用の最大 11904 MiB。詳細は docs/baseline.md の A6。lqr が pid より明らかに悪い原因は C3 で調べる
   - 前提: B4
   - 完了条件: DS・SR・route 完走数・VRAM 使用量の最大値を `docs/baseline.md` に記録
   - 懸念: RTX 3080 Ti（12GB）で CARLA とモデルを同時に載せると足りない可能性。足りなければ `CARLA_EXTERNAL=1` や低解像度設定を試し、それでも駄目なら `[!]`
 
-- [ ] C1 全系統の指標を 1 つの表に集約
+- [x] C1 全系統の指標を 1 つの表に集約
+  - 2026-12-03 完了: `src/tools_eval/collect_metrics.py`（`tools_eval/` は B6 の構成に合わせて `src/` の下）、`make collect-metrics`、入力 `docs/metrics_sources.json`、出力 `docs/metrics_table.{csv,json}`、定義 `docs/metrics.md`。`tests/test_collect_metrics.py` 21 件が通り、docs/baseline.md の A2・A3・A5・B4 の値を再生成できる。列は指定の 7 列に、元の記録を指す `record` を足した。NAVSIM・閉ループは記録がまだ無いので読み方だけ（A6 の結果が出たら sources に足す）
   - 前提: A2〜A5（A6 は任意）
   - 内容: 開ループ（L2・衝突率）、追従（solve 率・飽和率）、NAVSIM（PDMS）、閉ループ（DS・SR）の summary を `tools_eval/collect_metrics.py` で 1 つの CSV/JSON にまとめる。列: 系統, プランナ, 制御器, データ, commit, 指標名, 値
   - 完了条件: `docs/baseline.md` の既存記録から表を再生成でき、ユニットテストが通る

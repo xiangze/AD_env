@@ -1,0 +1,106 @@
+{
+ "_comment": "collect_metrics.py の入力。docs/baseline.md の各記録の元ファイル。make collect-metrics で docs/metrics_table.{csv,json} を作り直す。logs/ と /mnt/data は git 管理外なので、このマシンでだけ再生成できる",
+ "base_dir": "..",
+ "sources": [
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "adapter": "uniad_openloop_log",
+   "path": "logs/agent/rebase-A2-eval-mini.log"
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "adapter": "vad_openloop_log",
+   "path": "logs/agent/rebase-A3-eval-vad.log"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "/mnt/data/cosim/control/uniad_control_trace_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "/mnt/data/cosim/control/uniad_control_trace.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "/mnt/data/cosim/control/uniad_tracked_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "/mnt/data/cosim/control/uniad_tracked_acados.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "/mnt/data/cosim/control/vad_control_trace_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "/mnt/data/cosim/control/vad_control_trace.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "/mnt/data/cosim/control/vad_tracked_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "/mnt/data/cosim/control/vad_tracked_acados.csv"
+  }
+ ]
+}
