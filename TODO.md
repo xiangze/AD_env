@@ -22,7 +22,7 @@
 ## Phase C: 機能追加
 （前提: Phase A の A1〜A5 と、Phase B の B1〜B5 が `[x]`。各項目の「前提」が `[x]` でなければ着手しない）
 
-- [~] A6 CARLA 閉ループのスモーク — `make b2d-matrix`（dev10 ルート、pid / lqr）
+- [x] A6 CARLA 閉ループのスモーク — `make b2d-matrix`（dev10 ルート、pid / lqr）
   - 2026-12-02 人間の判断で「全部やる」（b2dzoo ビルド、CARLA と重みのダウンロード、dev10 を pid / lqr で）。始める前に止まった:
     1. ディスクの空きが 11 GB（/ = /mnt/data、782 GB 中 748 GB 使用、99%）。CARLA 0.9.15 だけで約 20 GB、b2dzoo イメージはさらに数十 GB 要る。
     2. `make b2d-dirs` が作る /mnt/data/carla/0.9.15、/mnt/data/b2d_eval、/mnt/ckpts/b2dzoo、/mnt/ckpts/hydranext/infos は、親が root 所有でエージェントには作れない。
@@ -43,6 +43,8 @@
   - 2026-12-03 00:40 dev10 / Epic を始めたが、最初の RouteScenario_3514（Town13。大きい地図で CARLA 単体 9.47 GB）で再び OOM（544 MiB に対して空き 538.8 MiB、5 MiB 足りない）。落ちたのは ResNet の batch norm（6 カメラ分の活性 6×256×232×400×4 B ≈ 570 MB）。UE4 のテクスチャプールを -ini / -ExecCmds で小さくしても CARLA の使用量は変わらなかった。
   - 対策: closedloop/team_code/ad_agent_base.py に B2D_BACKBONE_CHUNK（画像 backbone をカメラ k 台ずつ回し、出力は確保済みの配列に書く）。uniad_tiny の実物で確認: k=2 で出力はビット単位で同じ、backbone のピーク 1768 → 1091 MiB（k=1 は cuDNN のアルゴリズムが変わり相対 3e-4 ずれるので使わない）。make の既定 B2D_BACKBONE_CHUNK=2、run_info.txt に記録。テスト closedloop/tests/test_backbone_chunk.py（numpy で、torch 不要）
   - 実行中: make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER=pid TAG=uniad_tiny_pid_dev10_epic2 → lqr（…_lqr_dev10_epic2）→ b2d-compare 2026-12-03 01:20 開始（GPU 使用量を logs/agent/A6-vram-epic2.txt に記録）
+  - 2026-12-03 02:06 人間がブランチを master に切り替えた直後に、エージェントが make b2d-test（b2d-up を含む）を流し、master の compose で b2d コンテナが作り直されて評価が中断した（pid は 2 本記録済みのところ）。agent/A6-carla-smoke に戻し、C1 ブランチにあった A6 のコミット 4 つを cherry-pick、コンテナを作り直して RESUME で再開した
+  - 2026-12-03 09:00 完了: pid DS 48.82 / SR 0 % / 完走 7/10、lqr DS 23.86 / SR 0 % / 完走 3/10、GPU 使用の最大 11904 MiB。詳細は docs/baseline.md の A6。lqr が pid より明らかに悪い原因は C3 で調べる
   - 前提: B4
   - 完了条件: DS・SR・route 完走数・VRAM 使用量の最大値を `docs/baseline.md` に記録
   - 懸念: RTX 3080 Ti（12GB）で CARLA とモデルを同時に載せると足りない可能性。足りなければ `CARLA_EXTERNAL=1` や低解像度設定を試し、それでも駄目なら `[!]`

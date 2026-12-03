@@ -228,3 +228,43 @@
 
 - 前回（abb518152710）と全桁同じ。終了コードは 2: planning を表示したあと、地図評価が `similaritymeasures` 不足で落ちる（前回と同じ。vad イメージの既知の問題）。
 - ログ: logs/agent/rebase-A2-eval-mini.log、logs/agent/rebase-A3-eval-vad.log
+
+## A6 CARLA 閉ループのスモーク（uniad_tiny、dev10、pid / lqr）— 2026-12-03
+- commit: a5f1bae（agent/A6-carla-smoke）。イメージ b2dzoo:latest 2cc1429aabee、CARLA 0.9.15（Epic）
+- コマンド: `make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER={pid,lqr} TAG=uniad_tiny_{pid,lqr}_dev10_epic3` → `make b2d-compare`
+  - 既定で `B2D_ALLOC_CONF=max_split_size_mb:64`、`B2D_BACKBONE_CHUNK=2`（run_info.txt に記録）。縦方向は両方とも PID（`B2D_LONGITUDINAL=pid`）
+- 結果: /mnt/data/b2d_eval/uniad_tiny_{pid,lqr}_dev10_epic3/summary.json、比較表 /mnt/data/b2d_eval/compare.md。ログ logs/agent/A6-eval-{pid,lqr}.log
+
+| 制御器 | DS | SR | 完走 | 衝突（車 / 歩行者 / 構造物） | 車線外 | ルート逸脱 | 停止標識 | efficiency | smoothness |
+|---|---|---|---|---|---|---|---|---|---|
+| pid | **48.82** | 0 % | 7 / 10 | 6 / 1 / 0 | 2 | 0 | 1 | 99.87 | 0.357 |
+| lqr | **23.86** | 0 % | 3 / 10 | 10 / 1 / 10 | 7 | 2 | 0 | 93.12 | 0.450 |
+
+- GPU 使用量の最大: **11904 MiB / 12288 MiB**（デスクトップ約 0.6 GB を含む `nvidia-smi` の値。2 秒ごと 14442 点、logs/agent/A6-vram-epic3.txt）。余裕は約 380 MiB。
+
+ルートごと（完走率 % / ルートのスコア）:
+
+| ルート | 町 | pid | lqr |
+|---|---|---|---|
+| 3514 | Town13 | 3.1 / 1.9（時間切れ） | 3.1 / 1.2（停止したまま） |
+| 3255 | Town13 | 100 / 50.0 | 100 / 18.0 |
+| 26405 | Town15 | 100 / 16.4 | 98.5 / 7.3（ルート逸脱） |
+| 25381 | Town05 | 100 / 60.0 | 53.2 / 3.2（ルート逸脱） |
+| 25378 | Town03 | 100 / 70.0 | 100 / 70.0 |
+| 25424 | Town11 | 39.7 / 39.7（時間切れ） | 47.3 / 17.3（時間切れ） |
+| 2091 | Town12 | 100 / 80.0 | 31.6 / 12.9（時間切れ） |
+| 27494 | Town04 | 18.1 / 18.1（時間切れ） | 18.1 / 7.4（時間切れ） |
+| 17569 | Town12 | 100 / 92.1 | 100 / 96.5 |
+| 28198 | Town15 | 100 / 60.0 | 29.1 / 4.8（時間切れ） |
+
+- 読み方:
+  - **lqr は pid より明らかに悪い**（DS 24 vs 49、衝突 21 vs 7、構造物への衝突 10 回、ルート逸脱 2 回）。10 本中 6 本で lqr が下、同程度が 3 本（25378、27494 の完走率、17569）、lqr が上は 25424 の完走率だけ。同じプランナ・同じ縦方向制御で、横方向の追従器だけを変えた差。
+  - 原因はまだ調べていない。仮説: (1) lqr_tracker のゲインと重みはオフライン（replay・rollout）で決めたもので、20 Hz の閉ループと CARLA の車両モデルに合っていない、(2) TrajectoryTracker は 1 m/s 未満で PID に切り替えるので、低速と通常速度の切り替わりで操舵が跳ぶ、(3) B4 の決定（参照の v[0] を現在速度で上書き、停止中は向きを保つ）が閉ループで効いている。C3（閉ループでの制御器の調整）で切り分ける。
+  - SR は両方 0 %（違反なしで完走したルートが無い）。min_speed の違反が多い（pid 145、lqr 107）のは、Bench2Drive の MinSpeedTest が区間ごとに周囲の車の速度と比べて数えるため（表の % は全体の比で、100 % を超えても区間ごとの違反は数えられる）。
+  - dev10 は 10 本・1 回ずつなので揺れが大きい（許容範囲は DS ±3 とされているが、それより大きく揺れる可能性がある）。同じ設定での再試行はしていない。
+- この結果を出すまでに直したこと（TODO.md の A6 に経緯）:
+  1. Vulkan の ICD（libGLX_nvidia → libEGL_nvidia。X の無いコンテナで CARLA が出力なしで exit 1 していた）
+  2. install_carla.sh の展開済みの判定（展開途中で落ちると再実行で本体を飛ばしていた）
+  3. verify_env.py の Vulkan チェック（失敗しても OK と出していた）
+  4. VRAM: `CARLA_QUALITY=Low` は Town03・05・11・12 で CARLA が segfault するので使えない。Epic のまま、PyTorch の `max_split_size_mb:64`、backbone を 2 カメラずつ（出力はビット単位で同じ）、cuSOLVER などのハンドルを setup で作る、の 3 つで 12 GB に収めた
+- 前の試行の結果（参考。比較には使わない）: OOM で落ちたもの uniad_tiny_pid_dev10/、_r2/、_epic/、_epic2/。Low で 3 本だけ走ったもの uniad_tiny_pid_dev10_low/。実験 exp_epic_split64/。どれも /mnt/data/b2d_eval/ に残してある（消していない）
