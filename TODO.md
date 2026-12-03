@@ -56,7 +56,8 @@
   - 完了条件: `docs/baseline.md` の既存記録から表を再生成でき、ユニットテストが通る
   - 懸念: 指標の定義が系統ごとに違う。同じ名前の列に違う定義の値を入れない（定義を `docs/metrics.md` に書く）
 
-- [ ] C2 UniAD/VAD の追従後再採点
+- [x] C2 UniAD/VAD の追従後再採点
+  - 2026-12-03 完了: `make record-planning-*` → `rollout-rec-*` → `score-tracked-* CTRL=identity|lqr|acados`。identity で元の開ループ指標と一致（UniAD は同じ推論の表と全桁、VAD は A3 と表示の桁）。計画と追従後の表は docs/baseline.md の C2、`docs/metrics_table.csv` の record=C2。UniAD の pkl の x 符号反転（上流の指標がその場で反転）と、UniAD の推論の揺れ（約 1e-3 m）を見つけた
   - 前提: A4, B5
   - 内容: `score-sv2-tracked` と同じ考え方で、追従後の軌跡（`data/cosim/control`）から L2・衝突を再計算する `make score-tracked-uniad` / `score-tracked-vad`
   - 完了条件: 計画そのままの値と追従後の値を並べた表を `docs/baseline.md` に記録。追従器を恒等写像にしたとき、元の開ループ指標と一致するテストがある

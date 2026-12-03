@@ -279,3 +279,43 @@
   - UniAD と VAD の L2・衝突率は定義が違うので別の名前にした。UniAD は時刻 t の 1 点（`l2_at_{t}s`）、VAD は 0〜t の平均（`l2_avg_upto_{t}s`）。`runs/README.md` の `l2_1s` などはどちらか分からないので使わない。
   - 割合は 0〜1。Bench2Drive の `success_rate` だけは 0〜100（元の表記のまま）。
   - NAVSIM（PDMS）と閉ループ（DS・SR）は読み方（adapter）だけ用意した。まだ記録が無いので `docs/metrics_sources.json` には入れていない（NAVSIM の fixture は形式確認用の合成データ）。A6 の結果は出たら足す。
+
+## C2 UniAD / VAD の追従後の再採点 — 2026-12-03
+- commit: 0ba5a52（agent/C2-score-tracked）。イメージ uniad2:latest b1f780895b7c、vad:latest d9807a233409、acados-mpc:latest
+- コマンド:
+  1. `make record-planning-uniad` / `record-planning-vad`（GPU。通常の評価と同じ推論を、指標の入力を記録しながら回す。同じ推論の計画 `*_plan_rec.npz` も書く）
+  2. `make rollout-rec-{uniad,vad} CTRL={lqr,acados}`（A5 と同じ設定: dt_wp 0.5 s、制御周期 0.1 s、N=20、Tf=2.0、wheelbase 2.9）
+  3. `make score-tracked-{uniad,vad} CTRL={identity,lqr,acados}`（CPU。上流の指標コードそのもので、計画と追従後の軌跡を採点）
+- 出力: /mnt/data/cosim/plans/{uniad,vad}_planning_inputs.npz、{uniad,vad}_plan_rec.npz、{uniad,vad}_score_tracked_{identity,lqr,acados}.json、/mnt/data/cosim/control/{uniad,vad}_tracked_{lqr,acados}_rec.{npz,csv}。ログ logs/agent/C2-*.log
+- データ: v1.0-mini val（81 サンプル。VAD は fut_valid_flag が立つ 69 サンプルで平均）
+
+**UniAD**（UniAD の定義: 時刻 t の値。衝突は 81 サンプル中の割合で、0.0123 = 1 サンプル）
+
+| 軌跡 | L2 0.5s | 1.0s | 1.5s | 2.0s | 2.5s | 3.0s | col_box 1.5s | col_box 2.5s |
+|---|---|---|---|---|---|---|---|---|
+| 計画（= identity） | 0.3794 | 0.8996 | 1.3969 | 1.5338 | 1.8942 | 2.3108 | 0.0123 | 0.0247 |
+| LQR で追従 | 0.3779 | 0.8465 | 1.3439 | 1.8046 | 2.3007 | 2.7746 | 0.0123 | 0.0123 |
+| acados で追従 | 0.4183 | 0.8107 | 1.1647 | 1.4540 | 1.8248 | 2.2948 | 0 | 0.0123 |
+
+**VAD**（VAD / ST-P3 の定義: 0〜t の平均）
+
+| 軌跡 | L2 1s | 2s | 3s | col_box 2s | col_box 3s |
+|---|---|---|---|---|---|
+| 計画（= identity） | 0.7746 | 1.3310 | 2.0046 | 0.0036 | 0.0145 |
+| LQR で追従 | 0.7781 | 1.3354 | 2.0080 | 0.0036 | 0.0145 |
+| acados で追従 | 0.7789 | 1.3326 | 2.0046 | 0.0036 | 0.0145 |
+
+（obj_col はすべて 0。表は collect_metrics の `open_loop_tracked`。`docs/metrics_table.csv` の record=C2）
+
+- 確認:
+  - **恒等写像（CTRL=identity）で元の開ループ指標と一致**: UniAD は同じ推論の評価の表（`--eval bbox` で出したもの、logs/agent/C2-record-uniad.log）と全桁一致し、差は 0.0。VAD は A3 の表と表示の桁で一致（plan.npz と記録した予測の差は最大 9.5e-7 m。VAD の plan.npz は float32 の cumsum を経由するため）。テストは tests/test_score_tracked.py（numpy だけで、変換が extract_plan の逆であること、identity で差が厳密に 0 であること、順番違い・別の推論・座標の取り違えを弾くこと）。
+  - 計画と記録の対応は毎回確かめる（plan.npz と rollout の poses_plan を指標の座標に戻して、記録した予測と比べる）。UniAD は差 0、VAD は 9.5e-7 m。
+  - rollout の誤差は B4 と同じ（UniAD lqr 1.154 / 6.085 m、acados 0.514 / 2.709 m、VAD lqr 0.014 / 0.043 m・失敗 0.37 %、acados 0.039 / 0.082 m）。VAD は B4 と同じ計画、UniAD は新しい推論の計画だが誤差は表示の桁で同じ。
+- 分かったこと:
+  - **UniAD の推論は回すたびに少し変わる**: 同じイメージ・同じ重みで、L2@1.5s が 1.3972（A2 の取り直し）、1.3974（C2 の 1 回目の記録）、1.3969（2 回目）。最大で約 1.3e-3 m。許容範囲 ±0.02 m の中。VAD は 3 回とも全桁同じ。
+  - **UniAD の結果 pkl の planning_traj は x の符号が反転している**: 上流の `PlanningMetric.update` が `trajs[..., 0] = -trajs[..., 0]` をその場で行い、そのテンソルが test.py で pkl に入るため。plan.npz（extract_plan.py）はこの反転後の値から作られている。A4 で「UniAD も VAD も左寄りで符号がそろう」と確かめたのはこの値なので、追従の入力としての扱いは変わらない。score_tracked.py は指標が受け取った反転前の座標に戻して採点する。
+- 読み方:
+  - VAD は計画を数 cm で追従できるので、追従しても指標はほとんど変わらない（L2 +0.003〜0.004 m、衝突は同じ）。
+  - UniAD は追従器で大きく変わる。**acados で追従した軌跡のほうが、計画より正解に近い**（L2@1.5s 1.397 → 1.165、@3.0s 2.311 → 2.295、衝突 2 → 1 サンプル）。UniAD の計画は運動学的に走れない形（最初の区間の向きのずれなど、A4 の注意）を含み、追従器はそれを走れる軌跡に直すので、結果として正解に寄る場面がある。LQR は前半は少し良くなるが、後半（2 s 以降）は計画から離れて悪くなる（L2@3.0s 2.311 → 2.775）。
+  - 衝突の変化は 1 サンプル単位（mini は 81 サンプル）で、統計的な差とは言えない。
+  - **開ループの限界**: 追従後の軌跡も、記録された正解の未来と比べているだけで、追従誤差が次の観測に戻らない。「追従器を入れると計画の指標がどれだけ変わるか」は分かるが、閉ループでの良し悪しは分からない（閉ループは A6・C3）。

@@ -127,6 +127,66 @@
    "values": {
     "vram_peak_mib": 11904
    }
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "adapter": "score_tracked_plan",
+   "path": "/mnt/data/cosim/plans/uniad_score_tracked_identity.json"
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "adapter": "score_tracked_tracked",
+   "path": "/mnt/data/cosim/plans/uniad_score_tracked_lqr.json"
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "adapter": "score_tracked_tracked",
+   "path": "/mnt/data/cosim/plans/uniad_score_tracked_acados.json"
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "adapter": "score_tracked_plan",
+   "path": "/mnt/data/cosim/plans/vad_score_tracked_identity.json"
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "adapter": "score_tracked_tracked",
+   "path": "/mnt/data/cosim/plans/vad_score_tracked_lqr.json"
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "adapter": "score_tracked_tracked",
+   "path": "/mnt/data/cosim/plans/vad_score_tracked_acados.json"
   }
  ]
 }
