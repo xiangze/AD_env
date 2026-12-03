@@ -152,7 +152,13 @@ while :; do
         --agent="${TEAM_AGENT}" --agent-config="${TEAM_CONFIG}" \
         --debug=0 --resume=True --port="${PORT}" --traffic-manager-port="${TM_PORT}" \
         --gpu-rank="${CARLA_GPU}" "${HOST_ARGS[@]}" \
-        2>&1 | tee "${OUT}/logs/attempt_${attempt}.log"
+        > >(tee "${OUT}/logs/attempt_${attempt}.log") 2>&1
+    # Not "| tee": the CARLA server the evaluator starts inherits that pipe, so when the evaluator
+    # dies (e.g. a segfault) tee never sees EOF and this loop hangs instead of restarting (C3).
+    # With a process substitution only the evaluator is waited for; kill_carla then frees the pipe.
+    rc=$?
+    [ "${rc}" -ne 0 ] && echo "==== evaluator exited with ${rc} (attempt ${attempt})"
+    kill_carla
 done
 kill_carla
 

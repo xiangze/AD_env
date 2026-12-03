@@ -187,6 +187,32 @@
    "commit": "0ba5a52",
    "adapter": "score_tracked_tracked",
    "path": "/mnt/data/cosim/plans/vad_score_tracked_acados.json"
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "adapter": "b2d_summary",
+   "path": "/mnt/data/b2d_eval/uniad_tiny_acados_dev10_c3/summary.json",
+   "values": {
+    "vram_peak_mib": 11855
+   }
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "adapter": "b2d_summary",
+   "path": "/mnt/data/b2d_eval/uniad_tiny_lqr_dev10_c3/summary.json",
+   "values": {
+    "vram_peak_mib": 11855
+   }
   }
  ]
 }
