@@ -43,6 +43,7 @@ compose ファイルは `compose/` にある。直接使うときはリポジト
 | `src/control/` | 追従制御（`run_cosim.py`, `lqr_tracker.py`, `uniad_vad_acados_mpc.py`） |
 | `src/adenv/` | 共通コード（参照軌道生成 `adenv.control`、plan.npz の検証 `adenv.plan_npz`） |
 | `src/tools_cosim/` | 計画の書き出し・rollout・集計などのスクリプト |
+| `src/tools_eval/` | 全系統の指標を 1 つの表にまとめる（`collect_metrics.py`） |
 | `closedloop/` | CARLA 閉ループのエージェントと追従器（`trajectory_tracker.py`） |
 | `scripts/` | データ準備、GPU チェックなどのスクリプト |
 | `tests/`, `scripts/tests/`, `closedloop/tests/` | テスト（GPU・サブモジュール不要） |
@@ -60,6 +61,7 @@ compose ファイルは `compose/` にある。直接使うときはリポジト
 | [docs/plan_npz_spec.md](docs/plan_npz_spec.md) | plan.npz（計画の受け渡しファイル）の仕様 |
 | [docs/reference_diff.md](docs/reference_diff.md) | 参照軌道生成の決定事項と、共通化前の 4 実装の違い |
 | [docs/baseline.md](docs/baseline.md) | 評価の基準値（開ループ、追従制御）と、replay / rollout の説明 |
+| [docs/metrics.md](docs/metrics.md) | 全系統の指標の表（`make collect-metrics` → `docs/metrics_table.csv`）の指標名と定義 |
 | [runs/README.md](runs/README.md) | 評価結果（runs/）の置き方と比較の約束 |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [TODO.md](TODO.md) | エージェント（Claude Code / Codex）向けの作業指示と作業リスト |
 | [docs/legacy/](docs/legacy/) | 以前の README（ホストに venv を作る構築手順。[英語](docs/legacy/venv_setup_en.md) / [日本語](docs/legacy/venv_setup_jp.md)） |
@@ -67,7 +69,7 @@ compose ファイルは `compose/` にある。直接使うときはリポジト
 ## テスト
 
 ```bash
-python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py
+python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py
 make check                     # Makefile.runs の check（runs/ 契約・video_eval）
 ```
 

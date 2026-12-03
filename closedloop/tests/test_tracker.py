@@ -93,6 +93,57 @@ def test_solver_exception_falls_back(monkeypatch):
     assert steer == meta["steer_pid"]
 
 
+def _acados_like(monkeypatch, fail_every):
+    """A tracker that behaves like controller=acados without acados: the primary solve fails on
+    every `fail_every`-th call (0 = never) and otherwise returns a fixed command."""
+    monkeypatch.setattr(tt.TrajectoryTracker, "_make_backend", lambda self: object())
+    tr = tt.TrajectoryTracker(controller="acados", steer_rate_max=0)
+    calls = {"n": 0}
+
+    def solve(ref, tf, v):
+        calls["n"] += 1
+        if fail_every and calls["n"] % fail_every == 0:
+            raise RuntimeError("acados fallback=solver_error")
+        return 0.0, 0.05, {"status": 0}
+
+    monkeypatch.setattr(tr, "_solve", solve)
+    return tr
+
+
+def test_acados_failure_falls_back_to_lqr_and_is_counted(monkeypatch):
+    tr = _acados_like(monkeypatch, fail_every=4)
+    wp, v, tgt = arc_waypoints(6.0, 0.02), np.float64(6.0), np.array([0.0, 20.0])
+    modes = [tr.control_pid(wp, v, tgt)[3]["tracker_mode"] for _ in range(20)]
+    assert modes.count("lqr_fallback") == 5 and modes.count("acados") == 15
+    *_, meta = tr.control_pid(wp, v, tgt)          # 21st call succeeds
+    st = tr.stats()
+    assert st["counts"] == {"ticks": 21, "lowspeed": 0, "solved": 16, "fallback_lqr": 5, "fallback_pid": 0}
+    assert st["fallback_rate"] == pytest.approx(5 / 21)
+    assert len(st["solve_ms"]) == 21 and st["solve_ms_p50"] >= 0 and st["solve_ms_p99"] >= st["solve_ms_p50"]
+
+
+def test_lqr_fallback_steers_like_the_lqr(monkeypatch):
+    """The fallback command is the LQR's own command for the same tick."""
+    lqr = tt.TrajectoryTracker(controller="lqr", steer_rate_max=0)   # before _acados_like patches the class
+    tr = _acados_like(monkeypatch, fail_every=1)
+    wp, v, tgt = arc_waypoints(6.0, 0.03), np.float64(6.0), np.array([0.0, 20.0])
+    s_fb, *_, m_fb = tr.control_pid(wp, v, tgt)
+    s_lqr, *_, m_lqr = lqr.control_pid(wp, v, tgt)
+    assert m_lqr["tracker_mode"] == "lqr"
+    assert m_fb["tracker_mode"] == "lqr_fallback" and "solver_error" in m_fb["tracker_error"]
+    assert s_fb == pytest.approx(s_lqr)
+
+
+def test_lowspeed_and_pid_fallback_counts(monkeypatch):
+    tr = tt.TrajectoryTracker(controller="lqr")
+    tr.control_pid(arc_waypoints(0.2, 0.0), np.float64(0.2), np.array([0.0, 10.0]))   # low speed
+    monkeypatch.setattr(tr, "_solve", lambda *a: (_ for _ in ()).throw(RuntimeError("x")))
+    tr.control_pid(arc_waypoints(6.0, 0.02), np.float64(6.0), np.array([0.0, 20.0]))  # lqr fails -> PID
+    c = tr.stats()["counts"]
+    assert c == {"ticks": 2, "lowspeed": 1, "solved": 0, "fallback_lqr": 0, "fallback_pid": 1}
+    assert tr.stats()["fallback_rate"] == 1.0          # of the ticks that were tracked (not low speed)
+
+
 @pytest.mark.parametrize("n_wp", [6, 8])
 def test_reference_grid(n_wp):
     ref, tf = tt.plan_to_reference(arc_waypoints(5.0, 0.0, n=n_wp), 20, 0.5, 5.0)
@@ -174,6 +225,8 @@ def test_agent_mixin_light_save(tmp_path, monkeypatch):
     assert len(json.load(open(tmp_path / "metric_info.json"))) == 101   # last flush at step 100
     ag.destroy()
     assert ag.destroyed and len(json.load(open(tmp_path / "metric_info.json"))) == 121
+    st = json.load(open(tmp_path / "tracker_stats.json"))        # C3: per-route tracker statistics
+    assert st["controller"] == "lqr" and set(st["counts"]) >= {"ticks", "solved", "fallback_lqr", "fallback_pid"}
 
 
 def test_agent_mixin_save_images_passthrough(monkeypatch):

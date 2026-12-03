@@ -1,0 +1,126 @@
+{
+ "_comment": "tests/test_collect_metrics.py 用。docs/baseline.md の A2・A3（取り直し）と B4 の元ファイルの写し。sv2_score_lqr.json だけは NAVSIM を未実行のため形式確認用の合成データ",
+ "base_dir": ".",
+ "sources": [
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "adapter": "uniad_openloop_log",
+   "path": "openloop/uniad_mini_eval.log"
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "adapter": "vad_openloop_log",
+   "path": "openloop/vad_mini_eval.log"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "cosim/uniad_control_trace_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "cosim/uniad_control_trace.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "cosim/uniad_tracked_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "cosim/uniad_tracked_acados.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "cosim/vad_control_trace_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "replay_trace",
+   "path": "cosim/vad_control_trace.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "cosim/vad_tracked_lqr.csv"
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "adapter": "rollout_csv",
+   "path": "cosim/vad_tracked_acados.csv"
+  },
+  {
+   "record": "fixture",
+   "track": "navsim",
+   "planner": "sparsedrivev2",
+   "controller": "lqr",
+   "data": "navtest-synthetic",
+   "commit": "-",
+   "adapter": "navsim_score",
+   "path": "closedloop/sv2_score_lqr.json"
+  },
+  {
+   "record": "fixture",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "-",
+   "adapter": "b2d_summary",
+   "path": "closedloop/summary.json"
+  }
+ ]
+}

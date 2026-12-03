@@ -1,0 +1,2534 @@
+{
+ "columns": [
+  "record",
+  "track",
+  "planner",
+  "controller",
+  "data",
+  "commit",
+  "metric",
+  "value"
+ ],
+ "rows": [
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_at_0.5s",
+   "value": 0.3794
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_at_1.0s",
+   "value": 0.8996
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_at_1.5s",
+   "value": 1.3972
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_at_2.0s",
+   "value": 1.5339
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_at_2.5s",
+   "value": 1.893
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_at_3.0s",
+   "value": 2.31
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_at_1.5s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_at_2.5s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_at_1.5s",
+   "value": 0.0123
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_at_2.5s",
+   "value": 0.0247
+  },
+  {
+   "record": "A2-rebase",
+   "track": "open_loop",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_avg_upto_1s",
+   "value": 0.7746307963262433
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_avg_upto_2s",
+   "value": 1.331025554218154
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "l2_avg_upto_3s",
+   "value": 2.0046178879945176
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_avg_upto_2s",
+   "value": 0.0
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_obj_avg_upto_3s",
+   "value": 0.0
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_avg_upto_2s",
+   "value": 0.0036231884057971015
+  },
+  {
+   "record": "A3-rebase",
+   "track": "open_loop",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "32468b6",
+   "metric": "col_box_avg_upto_3s",
+   "value": 0.014492753839147264
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_solve_rate",
+   "value": 1.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_a_p95",
+   "value": 5.8064911444655515e-15
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_delta_p95",
+   "value": 0.6
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_a_rate",
+   "value": 0.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_delta_rate",
+   "value": 0.37037037037037035
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_pos_frames",
+   "value": 59
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_neg_frames",
+   "value": 22
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_solve_rate",
+   "value": 1.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_a_p95",
+   "value": 3.801399169839334
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_delta_p95",
+   "value": 0.5999999999999985
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_a_rate",
+   "value": 0.04938271604938271
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_delta_rate",
+   "value": 0.32098765432098764
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_pos_frames",
+   "value": 58
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_neg_frames",
+   "value": 22
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_mean",
+   "value": 1.154220987654321
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_p95",
+   "value": 6.0852
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_fail_rate",
+   "value": 0.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_sat_delta_rate",
+   "value": 0.2041135802469136
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_mean",
+   "value": 0.5139296296296296
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_p95",
+   "value": 2.7094
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_fail_rate",
+   "value": 0.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_sat_delta_rate",
+   "value": 0.1683148148148148
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_solve_rate",
+   "value": 1.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_a_p95",
+   "value": 2.9603222512096274e-15
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_delta_p95",
+   "value": 0.6
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_a_rate",
+   "value": 0.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_delta_rate",
+   "value": 0.14814814814814814
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_pos_frames",
+   "value": 46
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_neg_frames",
+   "value": 35
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_solve_rate",
+   "value": 1.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_a_p95",
+   "value": 0.25659139367974254
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_abs_delta_p95",
+   "value": 0.5999999999999537
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_a_rate",
+   "value": 0.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_sat_delta_rate",
+   "value": 0.14814814814814814
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_pos_frames",
+   "value": 47
+  },
+  {
+   "record": "B4",
+   "track": "tracking_replay",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "replay_delta_neg_frames",
+   "value": 33
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_mean",
+   "value": 0.014298765432098766
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_p95",
+   "value": 0.0429
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_fail_rate",
+   "value": 0.0037037037037037034
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_sat_delta_rate",
+   "value": 0.031685185185185184
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_frames",
+   "value": 81
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_mean",
+   "value": 0.03850370370370371
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_err_max_p95",
+   "value": 0.0815
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_fail_rate",
+   "value": 0.0
+  },
+  {
+   "record": "B4",
+   "track": "tracking_rollout",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "1a1668b",
+   "metric": "rollout_sat_delta_rate",
+   "value": 0.033744444444444445
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "driving_score",
+   "value": 48.818
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "success_rate",
+   "value": 0.0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "n_routes",
+   "value": 10
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "n_recorded",
+   "value": 10
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "driving_efficiency",
+   "value": 99.874
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "driving_smoothness",
+   "value": 0.357
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "n_completed",
+   "value": 7
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_collisions_layout",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_collisions_pedestrian",
+   "value": 1
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_collisions_vehicle",
+   "value": 6
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_red_light",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_stop_infraction",
+   "value": 1
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_outside_route_lanes",
+   "value": 2
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_min_speed_infractions",
+   "value": 145
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_yield_emergency_vehicle_infractions",
+   "value": 1
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_scenario_timeouts",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_route_dev",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_vehicle_blocked",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_route_timeout",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "pid",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "vram_peak_mib",
+   "value": 11904
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "driving_score",
+   "value": 23.86
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "success_rate",
+   "value": 0.0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "n_routes",
+   "value": 10
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "n_recorded",
+   "value": 10
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "driving_efficiency",
+   "value": 93.117
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "driving_smoothness",
+   "value": 0.45
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "n_completed",
+   "value": 3
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_collisions_layout",
+   "value": 10
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_collisions_pedestrian",
+   "value": 1
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_collisions_vehicle",
+   "value": 10
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_red_light",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_stop_infraction",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_outside_route_lanes",
+   "value": 7
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_min_speed_infractions",
+   "value": 107
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_yield_emergency_vehicle_infractions",
+   "value": 1
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_scenario_timeouts",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_route_dev",
+   "value": 2
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_vehicle_blocked",
+   "value": 1
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "infr_route_timeout",
+   "value": 0
+  },
+  {
+   "record": "A6",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "a5f1bae",
+   "metric": "vram_peak_mib",
+   "value": 11904
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_0.5s",
+   "value": 0.379361093044281
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_1.0s",
+   "value": 0.899581789970398
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_1.5s",
+   "value": 1.3968979120254517
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_2.0s",
+   "value": 1.5338269472122192
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_2.5s",
+   "value": 1.894232153892517
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_3.0s",
+   "value": 2.3107662200927734
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_1.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_2.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_1.5s",
+   "value": 0.012345679104328156
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_2.5s",
+   "value": 0.02469135820865631
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_0.5s",
+   "value": 0.37792330980300903
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_1.0s",
+   "value": 0.8464896082878113
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_1.5s",
+   "value": 1.3438987731933594
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_2.0s",
+   "value": 1.804588794708252
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_2.5s",
+   "value": 2.300689220428467
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_3.0s",
+   "value": 2.7745895385742188
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_1.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_2.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_1.5s",
+   "value": 0.012345679104328156
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_2.5s",
+   "value": 0.012345679104328156
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_0.5s",
+   "value": 0.41828447580337524
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_1.0s",
+   "value": 0.810672402381897
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_1.5s",
+   "value": 1.1646850109100342
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_2.0s",
+   "value": 1.4540128707885742
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_2.5s",
+   "value": 1.8248234987258911
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_at_3.0s",
+   "value": 2.294774293899536
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_1.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_2.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_0.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_1.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_1.5s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_2.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_2.5s",
+   "value": 0.012345679104328156
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "uniad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_at_3.0s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_1s",
+   "value": 0.7746307963262433
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_2s",
+   "value": 1.331025554218154
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_3s",
+   "value": 2.0046178547368534
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_2s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_3s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_2s",
+   "value": 0.0036231884057971015
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "none",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_3s",
+   "value": 0.014492753839147264
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_1s",
+   "value": 0.7780728192217108
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_2s",
+   "value": 1.3354193088801012
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_3s",
+   "value": 2.0079818406830663
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_2s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_3s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_2s",
+   "value": 0.0036231884057971015
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_3s",
+   "value": 0.014492753839147264
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_1s",
+   "value": 0.7789273624834807
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_2s",
+   "value": 1.3325661222139995
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "l2_avg_upto_3s",
+   "value": 2.0045604079529857
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_2s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_obj_avg_upto_3s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_1s",
+   "value": 0.0
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_2s",
+   "value": 0.0036231884057971015
+  },
+  {
+   "record": "C2",
+   "track": "open_loop_tracked",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "0ba5a52",
+   "metric": "col_box_avg_upto_3s",
+   "value": 0.014492753839147264
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "driving_score",
+   "value": 17.32
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "success_rate",
+   "value": 0.0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "n_routes",
+   "value": 10
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "n_recorded",
+   "value": 10
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "driving_efficiency",
+   "value": 92.448
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "driving_smoothness",
+   "value": 0.466
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "n_completed",
+   "value": 3
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_collisions_layout",
+   "value": 4
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_collisions_pedestrian",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_collisions_vehicle",
+   "value": 20
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_red_light",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_stop_infraction",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_outside_route_lanes",
+   "value": 6
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_min_speed_infractions",
+   "value": 103
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_yield_emergency_vehicle_infractions",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_scenario_timeouts",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_route_dev",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_vehicle_blocked",
+   "value": 2
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_route_timeout",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_solve_ms_p50",
+   "value": 0.5966
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_solve_ms_p99",
+   "value": 0.8281
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_solve_ms_max",
+   "value": 1.2551
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_fallback_rate",
+   "value": 0.0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_fallback_lqr_rate",
+   "value": 0.0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_lowspeed_rate",
+   "value": 0.747244
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "acados",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "vram_peak_mib",
+   "value": 11855
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "driving_score",
+   "value": 20.474
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "success_rate",
+   "value": 0.0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "n_routes",
+   "value": 10
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "n_recorded",
+   "value": 10
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "driving_efficiency",
+   "value": 93.111
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "driving_smoothness",
+   "value": 0.588
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "n_completed",
+   "value": 2
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_collisions_layout",
+   "value": 6
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_collisions_pedestrian",
+   "value": 1
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_collisions_vehicle",
+   "value": 6
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_red_light",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_stop_infraction",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_outside_route_lanes",
+   "value": 5
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_min_speed_infractions",
+   "value": 97
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_yield_emergency_vehicle_infractions",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_scenario_timeouts",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_route_dev",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_vehicle_blocked",
+   "value": 3
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "infr_route_timeout",
+   "value": 0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_solve_ms_p50",
+   "value": 1.0259
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_solve_ms_p99",
+   "value": 1.3927
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_solve_ms_max",
+   "value": 8.3802
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_fallback_rate",
+   "value": 0.0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_fallback_lqr_rate",
+   "value": 0.0
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "tracker_lowspeed_rate",
+   "value": 0.855245
+  },
+  {
+   "record": "C3",
+   "track": "closed_loop",
+   "planner": "uniad_tiny",
+   "controller": "lqr",
+   "data": "bench2drive-dev10",
+   "commit": "f08dc7c",
+   "metric": "vram_peak_mib",
+   "value": 11855
+  }
+ ]
+}

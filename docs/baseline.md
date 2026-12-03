@@ -200,3 +200,162 @@
 - acados は変わらない。LQR は `v[0]` を現在速度で上書きするようになったため、ほぼ全フレームで少し変わった（LQR は参照の先頭 `ref[0]` との誤差だけを見るので、速度の誤差が 0 になった）。
 - **VAD LQR の失敗（フレーム 14・15）:** 計画が止まる場面で、rollout 中に自車が完全に止まる（v = 0）。参照の `v[0]` も 0 になり、LQR が v = 0 で線形化するとステアの効きが 0 になって離散 Riccati 方程式が解けない（`LinAlgError`）。以前は `v[0]` が計画の小さな正の速度だったので解けていた。`v[0]` の決定と LQR の性質（停止中は線形化できない）の組み合わせで、参照生成の誤りではない。CARLA 閉ループの TrajectoryTracker は 1 m/s 未満で PID に切り替えるので影響しない。
 - ログ: logs/agent/B4-*.log
+
+## A2・A3 の取り直し（新しいイメージ）— 2026-12-02
+- 理由: B6 で uniad2 / vad を作り直し、:latest を新しいイメージにした（人間の判断）。
+- commit: 32468b6（B8 の後）
+- イメージ: uniad2:latest b1f780895b7c、vad:latest d9807a233409（評価に使ったコンテナのイメージ ID を確認済み）
+- コマンド: `make eval-mini`（prepare-mini は修正済みなので今回はそのまま使えた。info は読み飛ばし）、`make eval-vad VAD_TEST_SCRIPT=tools_cosim/vad_test_safe.py`
+- データ: v1.0-mini val（2 シーン / 81 サンプル）
+
+**A2 UniAD**（UniAD 定義）
+
+| | 0.5s | 1.0s | 1.5s | 2.0s | 2.5s | 3.0s |
+|---|---|---|---|---|---|---|
+| L2 (m) | 0.3794 | 0.8996 | 1.3972 | 1.5339 | 1.8930 | 2.3100 |
+| obj_col | 0 | 0 | 0 | 0 | 0 | 0 |
+| obj_box_col | 0 | 0 | 0.0123 | 0 | 0.0247 | 0 |
+
+- 前回（fe3e7db70c22）との差: L2@2.0s 1.5341 → 1.5339、L2@3.0s 2.3106 → 2.3100（許容範囲 ±0.02 m の内）。ほかの L2、衝突率、検出 mAP 0.2723 / NDS 0.2798、AMOTA 0.3650 は同じ。
+
+**A3 VAD**（VAD 定義の planning）
+
+| | 1s | 2s | 3s |
+|---|---|---|---|
+| L2 (m) | 0.7746 | 1.3310 | 2.0046 |
+| obj_col | 0 | 0 | 0 |
+| obj_box_col | 0 | 0.0036 | 0.0145 |
+
+- 前回（abb518152710）と全桁同じ。終了コードは 2: planning を表示したあと、地図評価が `similaritymeasures` 不足で落ちる（前回と同じ。vad イメージの既知の問題）。
+- ログ: logs/agent/rebase-A2-eval-mini.log、logs/agent/rebase-A3-eval-vad.log
+
+## A6 CARLA 閉ループのスモーク（uniad_tiny、dev10、pid / lqr）— 2026-12-03
+- commit: a5f1bae（agent/A6-carla-smoke）。イメージ b2dzoo:latest 2cc1429aabee、CARLA 0.9.15（Epic）
+- コマンド: `make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER={pid,lqr} TAG=uniad_tiny_{pid,lqr}_dev10_epic3` → `make b2d-compare`
+  - 既定で `B2D_ALLOC_CONF=max_split_size_mb:64`、`B2D_BACKBONE_CHUNK=2`（run_info.txt に記録）。縦方向は両方とも PID（`B2D_LONGITUDINAL=pid`）
+- 結果: /mnt/data/b2d_eval/uniad_tiny_{pid,lqr}_dev10_epic3/summary.json、比較表 /mnt/data/b2d_eval/compare.md。ログ logs/agent/A6-eval-{pid,lqr}.log
+
+| 制御器 | DS | SR | 完走 | 衝突（車 / 歩行者 / 構造物） | 車線外 | ルート逸脱 | 停止標識 | efficiency | smoothness |
+|---|---|---|---|---|---|---|---|---|---|
+| pid | **48.82** | 0 % | 7 / 10 | 6 / 1 / 0 | 2 | 0 | 1 | 99.87 | 0.357 |
+| lqr | **23.86** | 0 % | 3 / 10 | 10 / 1 / 10 | 7 | 2 | 0 | 93.12 | 0.450 |
+
+- GPU 使用量の最大（pid と lqr を通した値。表の vram_peak_mib は両方にこの値を入れた）: **11904 MiB / 12288 MiB**（デスクトップ約 0.6 GB を含む `nvidia-smi` の値。2 秒ごと 14442 点、logs/agent/A6-vram-epic3.txt）。余裕は約 380 MiB。
+
+ルートごと（完走率 % / ルートのスコア）:
+
+| ルート | 町 | pid | lqr |
+|---|---|---|---|
+| 3514 | Town13 | 3.1 / 1.9（時間切れ） | 3.1 / 1.2（停止したまま） |
+| 3255 | Town13 | 100 / 50.0 | 100 / 18.0 |
+| 26405 | Town15 | 100 / 16.4 | 98.5 / 7.3（ルート逸脱） |
+| 25381 | Town05 | 100 / 60.0 | 53.2 / 3.2（ルート逸脱） |
+| 25378 | Town03 | 100 / 70.0 | 100 / 70.0 |
+| 25424 | Town11 | 39.7 / 39.7（時間切れ） | 47.3 / 17.3（時間切れ） |
+| 2091 | Town12 | 100 / 80.0 | 31.6 / 12.9（時間切れ） |
+| 27494 | Town04 | 18.1 / 18.1（時間切れ） | 18.1 / 7.4（時間切れ） |
+| 17569 | Town12 | 100 / 92.1 | 100 / 96.5 |
+| 28198 | Town15 | 100 / 60.0 | 29.1 / 4.8（時間切れ） |
+
+- 読み方:
+  - **lqr は pid より明らかに悪い**（DS 24 vs 49、衝突 21 vs 7、構造物への衝突 10 回、ルート逸脱 2 回）。10 本中 6 本で lqr が下、同程度が 3 本（25378、27494 の完走率、17569）、lqr が上は 25424 の完走率だけ。同じプランナ・同じ縦方向制御で、横方向の追従器だけを変えた差。
+  - 原因はまだ調べていない。仮説: (1) lqr_tracker のゲインと重みはオフライン（replay・rollout）で決めたもので、20 Hz の閉ループと CARLA の車両モデルに合っていない、(2) TrajectoryTracker は 1 m/s 未満で PID に切り替えるので、低速と通常速度の切り替わりで操舵が跳ぶ、(3) B4 の決定（参照の v[0] を現在速度で上書き、停止中は向きを保つ）が閉ループで効いている。C3（閉ループでの制御器の調整）で切り分ける。
+  - SR は両方 0 %（違反なしで完走したルートが無い）。min_speed の違反が多い（pid 145、lqr 107）のは、Bench2Drive の MinSpeedTest が区間ごとに周囲の車の速度と比べて数えるため（表の % は全体の比で、100 % を超えても区間ごとの違反は数えられる）。
+  - dev10 は 10 本・1 回ずつなので揺れが大きい（許容範囲は DS ±3 とされているが、それより大きく揺れる可能性がある）。同じ設定での再試行はしていない。
+- この結果を出すまでに直したこと（TODO.md の A6 に経緯）:
+  1. Vulkan の ICD（libGLX_nvidia → libEGL_nvidia。X の無いコンテナで CARLA が出力なしで exit 1 していた）
+  2. install_carla.sh の展開済みの判定（展開途中で落ちると再実行で本体を飛ばしていた）
+  3. verify_env.py の Vulkan チェック（失敗しても OK と出していた）
+  4. VRAM: `CARLA_QUALITY=Low` は Town03・05・11・12 で CARLA が segfault するので使えない。Epic のまま、PyTorch の `max_split_size_mb:64`、backbone を 2 カメラずつ（出力はビット単位で同じ）、cuSOLVER などのハンドルを setup で作る、の 3 つで 12 GB に収めた
+- 前の試行の結果（参考。比較には使わない）: OOM で落ちたもの uniad_tiny_pid_dev10/、_r2/、_epic/、_epic2/。Low で 3 本だけ走ったもの uniad_tiny_pid_dev10_low/。実験 exp_epic_split64/。どれも /mnt/data/b2d_eval/ に残してある（消していない）
+
+## C1 全系統の指標の表 — 2026-12-03
+- commit: このあとのコミット（agent/C1-collect-metrics）
+- コマンド: `make collect-metrics`（`src/tools_eval/collect_metrics.py docs/metrics_sources.json` → `docs/metrics_table.csv` / `.json`）
+- 入力: `docs/metrics_sources.json`。この文書の A2・A3（取り直し）と B4 の元ファイル（`logs/agent/rebase-A2-eval-mini.log`、`logs/agent/rebase-A3-eval-vad.log`、`/mnt/data/cosim/control/*`）。10 項目 → 79 行
+- 列: record, track, planner, controller, data, commit, metric, value（1 行 = 1 指標）。指標名と定義は `docs/metrics.md`
+- 確認: `tests/test_collect_metrics.py`（21 件）。元ファイルの写し（`tests/fixtures/metrics/`）から、この文書の A2・A3・A5・B4 の表の値（L2、衝突率、solve 率、|a| p95、飽和率、δ の向き、rollout の誤差・失敗率）が同じになることを確かめる
+- 決めたこと:
+  - UniAD と VAD の L2・衝突率は定義が違うので別の名前にした。UniAD は時刻 t の 1 点（`l2_at_{t}s`）、VAD は 0〜t の平均（`l2_avg_upto_{t}s`）。`runs/README.md` の `l2_1s` などはどちらか分からないので使わない。
+  - 割合は 0〜1。Bench2Drive の `success_rate` だけは 0〜100（元の表記のまま）。
+  - NAVSIM（PDMS）と閉ループ（DS・SR）は読み方（adapter）だけ用意した。まだ記録が無いので `docs/metrics_sources.json` には入れていない（NAVSIM の fixture は形式確認用の合成データ）。A6 の結果は出たら足す。
+
+## C2 UniAD / VAD の追従後の再採点 — 2026-12-03
+- commit: 0ba5a52（agent/C2-score-tracked）。イメージ uniad2:latest b1f780895b7c、vad:latest d9807a233409、acados-mpc:latest
+- コマンド:
+  1. `make record-planning-uniad` / `record-planning-vad`（GPU。通常の評価と同じ推論を、指標の入力を記録しながら回す。同じ推論の計画 `*_plan_rec.npz` も書く）
+  2. `make rollout-rec-{uniad,vad} CTRL={lqr,acados}`（A5 と同じ設定: dt_wp 0.5 s、制御周期 0.1 s、N=20、Tf=2.0、wheelbase 2.9）
+  3. `make score-tracked-{uniad,vad} CTRL={identity,lqr,acados}`（CPU。上流の指標コードそのもので、計画と追従後の軌跡を採点）
+- 出力: /mnt/data/cosim/plans/{uniad,vad}_planning_inputs.npz、{uniad,vad}_plan_rec.npz、{uniad,vad}_score_tracked_{identity,lqr,acados}.json、/mnt/data/cosim/control/{uniad,vad}_tracked_{lqr,acados}_rec.{npz,csv}。ログ logs/agent/C2-*.log
+- データ: v1.0-mini val（81 サンプル。VAD は fut_valid_flag が立つ 69 サンプルで平均）
+
+**UniAD**（UniAD の定義: 時刻 t の値。衝突は 81 サンプル中の割合で、0.0123 = 1 サンプル）
+
+| 軌跡 | L2 0.5s | 1.0s | 1.5s | 2.0s | 2.5s | 3.0s | col_box 1.5s | col_box 2.5s |
+|---|---|---|---|---|---|---|---|---|
+| 計画（= identity） | 0.3794 | 0.8996 | 1.3969 | 1.5338 | 1.8942 | 2.3108 | 0.0123 | 0.0247 |
+| LQR で追従 | 0.3779 | 0.8465 | 1.3439 | 1.8046 | 2.3007 | 2.7746 | 0.0123 | 0.0123 |
+| acados で追従 | 0.4183 | 0.8107 | 1.1647 | 1.4540 | 1.8248 | 2.2948 | 0 | 0.0123 |
+
+**VAD**（VAD / ST-P3 の定義: 0〜t の平均）
+
+| 軌跡 | L2 1s | 2s | 3s | col_box 2s | col_box 3s |
+|---|---|---|---|---|---|
+| 計画（= identity） | 0.7746 | 1.3310 | 2.0046 | 0.0036 | 0.0145 |
+| LQR で追従 | 0.7781 | 1.3354 | 2.0080 | 0.0036 | 0.0145 |
+| acados で追従 | 0.7789 | 1.3326 | 2.0046 | 0.0036 | 0.0145 |
+
+（obj_col はすべて 0。表は collect_metrics の `open_loop_tracked`。`docs/metrics_table.csv` の record=C2）
+
+- 確認:
+  - **恒等写像（CTRL=identity）で元の開ループ指標と一致**: UniAD は同じ推論の評価の表（`--eval bbox` で出したもの、logs/agent/C2-record-uniad.log）と全桁一致し、差は 0.0。VAD は A3 の表と表示の桁で一致（plan.npz と記録した予測の差は最大 9.5e-7 m。VAD の plan.npz は float32 の cumsum を経由するため）。テストは tests/test_score_tracked.py（numpy だけで、変換が extract_plan の逆であること、identity で差が厳密に 0 であること、順番違い・別の推論・座標の取り違えを弾くこと）。
+  - 計画と記録の対応は毎回確かめる（plan.npz と rollout の poses_plan を指標の座標に戻して、記録した予測と比べる）。UniAD は差 0、VAD は 9.5e-7 m。
+  - rollout の誤差は B4 と同じ（UniAD lqr 1.154 / 6.085 m、acados 0.514 / 2.709 m、VAD lqr 0.014 / 0.043 m・失敗 0.37 %、acados 0.039 / 0.082 m）。VAD は B4 と同じ計画、UniAD は新しい推論の計画だが誤差は表示の桁で同じ。
+- 分かったこと:
+  - **UniAD の推論は回すたびに少し変わる**: 同じイメージ・同じ重みで、L2@1.5s が 1.3972（A2 の取り直し）、1.3974（C2 の 1 回目の記録）、1.3969（2 回目）。最大で約 1.3e-3 m。許容範囲 ±0.02 m の中。VAD は 3 回とも全桁同じ。
+  - **UniAD の結果 pkl の planning_traj は x の符号が反転している**: 上流の `PlanningMetric.update` が `trajs[..., 0] = -trajs[..., 0]` をその場で行い、そのテンソルが test.py で pkl に入るため。plan.npz（extract_plan.py）はこの反転後の値から作られている。A4 で「UniAD も VAD も左寄りで符号がそろう」と確かめたのはこの値なので、追従の入力としての扱いは変わらない。score_tracked.py は指標が受け取った反転前の座標に戻して採点する。
+- 読み方:
+  - VAD は計画を数 cm で追従できるので、追従しても指標はほとんど変わらない（L2 +0.003〜0.004 m、衝突は同じ）。
+  - UniAD は追従器で大きく変わる。**acados で追従した軌跡のほうが、計画より正解に近い**（L2@1.5s 1.397 → 1.165、@3.0s 2.311 → 2.295、衝突 2 → 1 サンプル）。UniAD の計画は運動学的に走れない形（最初の区間の向きのずれなど、A4 の注意）を含み、追従器はそれを走れる軌跡に直すので、結果として正解に寄る場面がある。LQR は前半は少し良くなるが、後半（2 s 以降）は計画から離れて悪くなる（L2@3.0s 2.311 → 2.775）。
+  - 衝突の変化は 1 サンプル単位（mini は 81 サンプル）で、統計的な差とは言えない。
+  - **開ループの限界**: 追従後の軌跡も、記録された正解の未来と比べているだけで、追従誤差が次の観測に戻らない。「追従器を入れると計画の指標がどれだけ変わるか」は分かるが、閉ループでの良し悪しは分からない（閉ループは A6・C3）。
+
+## C3 閉ループでの acados（uniad_tiny、dev10、pid / lqr / acados）— 2026-12-03
+- commit: f08dc7c（agent/C3-acados-closedloop）+ run_closedloop.sh の修正（下）。イメージ b2dzoo-acados:latest 6a3aec1cbc2b（b2dzoo:latest 2cc1429aabee + acados v0.4.0 + t_renderer 0.0.34。`make b2d-build-acados`）
+- コマンド: `B2D_IMAGE=b2dzoo-acados:latest make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER={acados,lqr} TAG=uniad_tiny_{acados,lqr}_dev10_c3` → `make b2d-compare`。pid は A6 の結果（pid の経路は変えていない。解く処理が無いので solve 時間も無い）
+- 設定は A6 と同じ（Epic、`max_split_size_mb:64`、`B2D_BACKBONE_CHUNK=2`、縦方向 PID、1 m/s 未満と短い計画は PID）。acados: N=20、dt 0.1 s、SQP_RTI、HPIPM。solve 失敗時は同じ参照を LQR で解く
+- 結果: /mnt/data/b2d_eval/uniad_tiny_{acados,lqr}_dev10_c3/summary.json（`tracker` に集計）、各ルートの save/*/tracker_stats.json、比較表 /mnt/data/b2d_eval/compare.md。ログ logs/agent/C3-eval-{acados,lqr}.log
+
+| 制御器 | run | DS | SR | 完走 | 衝突 | 車線外 | solve p50 / p99 / 最大 [ms] | fallback | 低速で PID |
+|---|---|---|---|---|---|---|---|---|---|
+| pid | A6（epic3） | **48.82** | 0 % | 7 / 10 | 7 | 2 | —（解く処理なし） | — | — |
+| lqr | A6（epic3） | 23.86 | 0 % | 3 / 10 | 21 | 7 | （未計測） | — | — |
+| lqr | C3（取り直し） | **20.47** | 0 % | 2 / 10 | 13 | 5 | 1.03 / 1.39 / 8.38 | 0 % | 85.5 % |
+| acados | C3 | **17.32** | 0 % | 3 / 10 | 24 | 6 | 0.60 / 0.83 / 1.26 | 0 % | 74.7 % |
+
+- 完了条件: **acados の p99 0.83 ms、lqr の p99 1.39 ms で、20 Hz（50 ms）の制御周期に十分収まる**（最大でも 8.4 ms）。**fallback は 0 回**（acados 6465 ティック、lqr 3901 ティックで解けなかったことがない）ので、acados の結果は acados で走った結果。
+- GPU 使用量の最大: 11855 MiB（acados と lqr を通した値。logs/agent/C3-vram.txt）
+
+ルートごと（完走率 % / ルートのスコア）:
+
+| ルート | pid（A6） | lqr（A6） | lqr（C3） | acados（C3） |
+|---|---|---|---|---|
+| 3514 | 3.1 / 1.9 | 3.1 / 1.2 | 4.6 / 2.8 | 3.1 / 1.1 |
+| 3255 | 100 / 50.0 | 100 / 18.0 | 87.2 / 17.0（停止） | 18.0 / 11.7（停止） |
+| 26405 | 100 / 16.4 | 98.5 / 7.3 | 46.9 / 17.1（停止） | 100 / 58.2 |
+| 25381 | 100 / 60.0 | 53.2 / 3.2 | 100 / 25.4 | 100 / 5.1 |
+| 25378 | 100 / 70.0 | 100 / 70.0 | 100 / 44.9 | 95.8 / 2.6（停止） |
+| 25424 | 39.7 / 39.7 | 47.3 / 17.3 | 44.4 / 25.5 | 49.1 / 15.0 |
+| 2091 | 100 / 80.0 | 31.6 / 12.9 | 19.8 / 19.8 | 22.4 / 13.7 |
+| 27494 | 18.1 / 18.1 | 18.1 / 7.4 | 15.9 / 15.9 | 15.9 / 15.9 |
+| 17569 | 100 / 92.1 | 100 / 96.5 | 53.1 / 34.0 | 100 / 33.8 |
+| 28198 | 100 / 60.0 | 29.1 / 4.8 | 71.5 / 2.5（停止） | 62.0 / 16.2 |
+
+- 読み方:
+  - **追従器を替えると悪くなる。pid（DS 49）> lqr（20〜24）≈ acados（17）**。acados も lqr も、解く時間・解けなさの問題ではない（どちらも 1 ms 前後で、失敗 0）。
+  - **同じ設定の取り直しでの揺れ**: lqr の DS は 23.86 → 20.47（差 3.4。許容範囲 ±3 を少し超える）。ルート単位では大きく揺れる（25381 は 53 % → 100 %、17569 は 100 % → 53 %）。dev10・1 回ずつでは、lqr と acados の差（DS 3〜6）は揺れと区別できない。pid との差（DS 25〜30）は揺れより十分大きい。
+  - **追従器が実際に操舵していたのはティックの 15〜25 % だけ**（残りは 1 m/s 未満か計画が短くて PID）。追従器の区間の操舵と、PID との切り替えで、衝突・停止が増えていると考えられる。B4 で決めた参照の作り方（v[0] を現在速度で上書き）や、低速しきい値の前後での切り替えが候補。どちらが効いているかは、低速しきい値や切り替え方を変えた run で切り分ける必要がある（C3 の範囲外。新しい項目にするかは人間が決める）。
+  - SR はどれも 0 %（違反なしで完走したルートが無い）。
+- 途中で起きたこと:
+  - acados の run の 7 本目（2091、16.9 s）で評価器の python が segfault（カーネルログ `segfault at 0 ip 0`。null 関数ポインタの呼び出し）。同じルートの再試行では落ちなかった（再現しない）。A6 の pid / lqr 20 本では一度も起きていないので acados（C）が第一の容疑だが、未確認。C3 の 20 本では 1 回。
+  - そのとき run_closedloop.sh が止まったまま再起動しなかった（約 1 時間）。評価器が起動した CARLA が `| tee` のパイプを受け継ぐので、評価器が死んでも tee が終わらない。プロセス置換（`> >(tee ...)`）に変え、評価器の終了コードを出して CARLA を止めるようにした（同じ形の小さなスクリプトで、旧は止まり新は即座に戻ることを確認）。
