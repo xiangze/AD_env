@@ -20,6 +20,10 @@ What it changes on top of the upstream team_code agents:
    picking a different algorithm for a different batch size); only the peak activation memory
    drops. Needed to fit uniad_tiny next to Epic CARLA on a 12 GB GPU (A6 in TODO.md).
 
+5. Tracker statistics (C3): <save>/tracker_stats.json per route — ticks by mode (tracked,
+   low-speed PID, LQR fallback, PID fallback) and the solver's wall time per tick
+   (TrajectoryTracker.stats()). Written with metric_info and in destroy(), also for Hydra-NeXt.
+
 4. CUDA library warm-up (always): setup() creates the cuSOLVER / cuBLAS / cuDNN handles with tiny
    ops before the first inference. These handles are created lazily and take GPU memory outside
    PyTorch's cache; created in the middle of the first frame (torch.linalg.inv in UniAD's
@@ -141,14 +145,21 @@ class ADAgentMixin:
             _atomic_json(meta_dir / ("%04d.json" % (self.step // 10)), self.pid_metadata)
         if self.step % self._ad_metric_flush == 0:
             self._ad_flush_metric_info()
+            self._ad_flush_tracker_stats()
 
     def _ad_flush_metric_info(self):
         if getattr(self, "save_path", None) is not None and getattr(self, "metric_info", None):
             _atomic_json(self.save_path / "metric_info.json", self.metric_info)
 
+    def _ad_flush_tracker_stats(self):
+        tracker = getattr(self, "pidcontroller", None)
+        if getattr(self, "save_path", None) is not None and hasattr(tracker, "stats"):
+            _atomic_json(self.save_path / "tracker_stats.json", tracker.stats())
+
     def destroy(self):
         try:
             if not self._ad_save_images:
                 self._ad_flush_metric_info()
+            self._ad_flush_tracker_stats()
         finally:
             super().destroy()

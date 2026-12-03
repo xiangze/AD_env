@@ -200,3 +200,15 @@ def test_score_tracked_adapters(tmp_path):
     bad.write_text("{}")
     with pytest.raises(ValueError, match="score_tracked"):
         cm.read_score_tracked_tracked(str(bad))
+
+
+def test_b2d_summary_tracker_stats(tmp_path):
+    s = json.load(open(os.path.join(FX, "closedloop", "summary.json")))
+    s["tracker"] = {"controller": "acados", "solve_ms_p50": 0.34, "solve_ms_p99": 0.57, "solve_ms_max": 2.1,
+                    "fallback_rate": 0.001, "fallback_lqr_rate": 0.001, "lowspeed_rate": 0.2, "counts": {}}
+    p = tmp_path / "summary.json"
+    p.write_text(json.dumps(s))
+    m = cm.read_b2d_summary(str(p))
+    assert m["tracker_solve_ms_p99"] == 0.57 and m["tracker_fallback_rate"] == 0.001
+    for k in m:
+        cm.check_metric_name(k)

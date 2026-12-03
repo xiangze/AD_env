@@ -28,7 +28,14 @@ that Hydra-NeXt's forecast_ego_vehicle uses (carla_garage model):
     wheel_angle = 0.36848336 * steer,  effective wheelbase = 1.4178275 + (-0.090769015) = 1.327 m
 Below B2D_MIN_TRACK_SPEED (default 1.0 m/s), or when the plan is shorter than 1 m, lateral control
 falls back to PID (at v≈0 the bicycle model has no lateral controllability and the LQR/DARE is
-ill-posed). Any solver exception also falls back to PID, and the reason is recorded in metadata.
+ill-posed). When the acados solve fails, the same tick is solved with the LQR instead
+(tracker_mode "lqr_fallback"); any other solver exception falls back to PID, and the reason is
+recorded in metadata.
+
+Statistics (C3): every tracker counts its ticks by mode and times each primary solve
+(time.perf_counter around the solver call, in ms). stats() returns them; the agent writes them
+per route to <save>/tracker_stats.json and summarize_closedloop.py aggregates solve_ms p50/p99 and
+the fallback rates, so an acados run that mostly ran on its fallback is visible as such.
 
 Settings come from environment variables (see make_tracker_from_env), so the same agent file
 evaluates every controller.
@@ -117,17 +124,38 @@ class TrajectoryTracker:
         self._speed_pid = PID(K_P=5.0, K_I=0.5, K_D=1.0, n=40)   # for longitudinal=model only
         self._prev_steer = 0.0
         self._backend = self._make_backend()
+        self._lqr_fallback = None                     # built on the first acados failure
+        self.counts = {"ticks": 0, "lowspeed": 0, "solved": 0, "fallback_lqr": 0, "fallback_pid": 0}
+        self.solve_ms = []                            # primary solver wall time per tracked tick
+
+    def stats(self) -> dict:
+        """Counts by mode and the primary solver's wall time (ms). Raw times included for exact
+        percentiles over several routes."""
+        t = np.asarray(self.solve_ms, dtype=np.float64)
+        tracked = self.counts["ticks"] - self.counts["lowspeed"]
+        pct = (lambda q: float(np.percentile(t, q))) if t.size else (lambda q: None)
+        return {
+            "controller": self.controller,
+            "counts": dict(self.counts),
+            "fallback_rate": (self.counts["fallback_lqr"] + self.counts["fallback_pid"]) / tracked if tracked else None,
+            "solve_ms_p50": pct(50), "solve_ms_p99": pct(99),
+            "solve_ms_max": float(t.max()) if t.size else None,
+            "solve_ms": [round(x, 4) for x in self.solve_ms],
+        }
 
     # ------------------------------------------------------------------ backends
+    def _make_lqr(self):
+        from lqr_tracker import LQRTracker
+        # dt is reset per call from the plan length (see _solve_lqr)
+        return LQRTracker(L=self.L, Tf=self.wp_dt * 6, N=self.N,
+                          a_bounds=(self.a_lo, self.a_hi),
+                          delta_bounds=(-self.steer_gain, self.steer_gain))
+
     def _make_backend(self):
         if self.controller == "pid":
             return None
         if self.controller == "lqr":
-            from lqr_tracker import LQRTracker
-            # dt is reset per call from the plan length (see _solve)
-            return LQRTracker(L=self.L, Tf=self.wp_dt * 6, N=self.N,
-                              a_bounds=(self.a_lo, self.a_hi),
-                              delta_bounds=(-self.steer_gain, self.steer_gain))
+            return self._make_lqr()
         if self.controller == "simple":
             from acados_mpc import SimpleMpcController
             return SimpleMpcController(wheelbase=self.L, dt=0.1, steer_max=self.steer_gain,
@@ -141,13 +169,16 @@ class TrajectoryTracker:
                 accel_bounds=(self.a_lo, self.a_hi), steer_rate_max=10.0, plan_timeout_s=1e9)
         return _SOLVER_CACHE[key]
 
+    def _solve_lqr(self, lqr, ref: np.ndarray, tf: float, v: float) -> Tuple[float, float, dict]:
+        lqr.dt = tf / self.N                          # match the reference grid (M waypoints -> tf)
+        x0 = np.array([0.0, 0.0, 0.0, v])
+        u0, status = lqr.solve_first(x0, ref)
+        return float(u0[0]), float(u0[1]), {"status": int(status)}
+
     def _solve(self, ref: np.ndarray, tf: float, v: float) -> Tuple[float, float, dict]:
         """Returns (accel [m/s^2], front-wheel angle delta [rad, +left], info)."""
         if self.controller == "lqr":
-            self._backend.dt = tf / self.N            # match the reference grid (M waypoints -> tf)
-            x0 = np.array([0.0, 0.0, 0.0, v])
-            u0, status = self._backend.solve_first(x0, ref)
-            return float(u0[0]), float(u0[1]), {"status": int(status)}
+            return self._solve_lqr(self._backend, ref, tf, v)
 
         from contract import PlanningTarget, VehicleState
         t = np.linspace(0.0, tf, len(ref))
@@ -175,19 +206,37 @@ class TrajectoryTracker:
         plan_len = float(np.linalg.norm(wp[-1]))
         meta["steer_pid"] = float(steer_pid)
 
+        self.counts["ticks"] += 1
         if v < self.min_track_speed or plan_len < self.min_plan_length:
+            self.counts["lowspeed"] += 1
             meta["tracker_mode"] = "pid_lowspeed"
             self._prev_steer = float(steer_pid)
             return steer_pid, thr_pid, brk_pid, meta
 
+        mode = self.controller
         try:
             ref, tf = plan_to_reference(wp, self.N, self.wp_dt, v)
+        except Exception as e:  # noqa: BLE001  — a reference we cannot build: baseline PID
+            return self._pid_fallback(meta, e, steer_pid, thr_pid, brk_pid)
+        t0 = time.perf_counter()
+        try:
             accel, delta, info = self._solve(ref, tf, v)
-        except Exception as e:  # noqa: BLE001  — any solver failure falls back to the baseline PID
-            meta["tracker_mode"] = "pid_fallback"
+            self.solve_ms.append((time.perf_counter() - t0) * 1e3)
+            self.counts["solved"] += 1
+        except Exception as e:  # noqa: BLE001
+            self.solve_ms.append((time.perf_counter() - t0) * 1e3)
+            if self.controller != "acados":
+                return self._pid_fallback(meta, e, steer_pid, thr_pid, brk_pid)
+            # acados failed on this tick: solve the same reference with the LQR instead
             meta["tracker_error"] = f"{type(e).__name__}: {e}"[:200]
-            self._prev_steer = float(steer_pid)
-            return steer_pid, thr_pid, brk_pid, meta
+            try:
+                if self._lqr_fallback is None:
+                    self._lqr_fallback = self._make_lqr()
+                accel, delta, info = self._solve_lqr(self._lqr_fallback, ref, tf, v)
+            except Exception as e2:  # noqa: BLE001
+                return self._pid_fallback(meta, e2, steer_pid, thr_pid, brk_pid)
+            self.counts["fallback_lqr"] += 1
+            mode = "lqr_fallback"
 
         # front-wheel angle (+left) -> CARLA steer (+right, normalized)
         steer = float(np.clip(-delta / self.steer_gain, -1.0, 1.0))
@@ -208,7 +257,7 @@ class TrajectoryTracker:
             throttle = 0.0 if brake else throttle
 
         meta.update({
-            "tracker_mode": self.controller,
+            "tracker_mode": mode,
             "steer_tracker": steer,
             "accel_cmd": accel,
             "delta_cmd": delta,
@@ -216,6 +265,14 @@ class TrajectoryTracker:
             **{f"tracker_{k}": v_ for k, v_ in info.items()},
         })
         return steer, throttle, brake, meta
+
+
+    def _pid_fallback(self, meta, err, steer_pid, thr_pid, brk_pid):
+        self.counts["fallback_pid"] += 1
+        meta["tracker_mode"] = "pid_fallback"
+        meta["tracker_error"] = f"{type(err).__name__}: {err}"[:200]
+        self._prev_steer = float(steer_pid)
+        return steer_pid, thr_pid, brk_pid, meta
 
 
 def make_tracker_from_env() -> TrajectoryTracker:

@@ -51,7 +51,8 @@ x-b2d-env: &b2d-env
   VK_ICD_FILENAMES: /etc/vulkan/icd.d/nvidia_icd_egl.json
 
 x-b2d-common: &b2d-common
-  image: b2dzoo:latest
+  # B2D_IMAGE=b2dzoo-acados:latest for B2D_CONTROLLER=acados (docker/b2dzoo-acados.Dockerfile, make b2d-build-acados)
+  image: ${B2D_IMAGE:-b2dzoo:latest}
   runtime: nvidia
   ipc: host
   ulimits: { memlock: -1, stack: 67108864 }

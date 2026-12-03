@@ -50,6 +50,9 @@ METRIC_PATTERNS = [
     # 閉ループ（Bench2Drive。summarize_closedloop.py の summary.json / runs/<id>/metrics.json）
     r"driving_score", r"success_rate", r"driving_efficiency", r"driving_smoothness",
     r"n_routes", r"n_recorded", r"n_completed", r"infr_[a-z_]+", r"vram_peak_mib",
+    # 閉ループの追従器の統計（C3。summary.json の tracker）
+    r"tracker_solve_ms_p50", r"tracker_solve_ms_p99", r"tracker_solve_ms_max",
+    r"tracker_fallback_rate", r"tracker_fallback_lqr_rate", r"tracker_lowspeed_rate",
 ]
 _METRIC_RE = re.compile("^(?:" + "|".join(METRIC_PATTERNS) + ")$")
 
@@ -161,6 +164,10 @@ def read_b2d_summary(path: str) -> Dict[str, float]:
     out["n_completed"] = (s.get("status") or {}).get("Completed", 0)
     for k, v in (s.get("infractions") or {}).items():
         out["infr_" + k] = v
+    t = s.get("tracker") or {}
+    for k in ("solve_ms_p50", "solve_ms_p99", "solve_ms_max", "fallback_rate", "fallback_lqr_rate", "lowspeed_rate"):
+        if t.get(k) is not None:
+            out["tracker_" + k] = t[k]
     return out
 
 

@@ -11,6 +11,10 @@ so dev10 smoke runs give meaningful numbers. Writes:
 Driving efficiency/smoothness reuse Bench2Drive tools/efficiency_smoothness_benchmark.py on the
 routes that have metric_info.json. Multi-ability (tools/ability_benchmark.py) runs only for the
 220-route set, because the upstream tool assumes it and needs CARLA maps (CARLA_ROOT).
+
+Tracker statistics (C3): when the routes have <save>/tracker_stats.json (written by the AD_env
+agents), summary["tracker"] has the summed tick counts by mode, the fallback rate over the tracked
+ticks, and solve_ms p50 / p99 / max over every tick of every route (exact, from the raw times).
 """
 import argparse
 import collections
@@ -29,6 +33,43 @@ def is_success(rd):
     if rd["status"] not in ("Completed", "Perfect"):
         return False
     return all(len(v) == 0 for k, v in rd["infractions"].items() if k != "min_speed_infractions")
+
+
+def aggregate_tracker_stats(paths):
+    """Combine per-route tracker_stats.json files (see the module docstring). None if there are none."""
+    stats = []
+    for p in paths:
+        try:
+            stats.append(json.load(open(p)))
+        except (OSError, ValueError):
+            continue
+    if not stats:
+        return None
+    counts = collections.Counter()
+    times = []
+    for st in stats:
+        counts.update(st.get("counts", {}))
+        times.extend(st.get("solve_ms", []))
+    tracked = counts["ticks"] - counts["lowspeed"]
+    times.sort()
+
+    def pct(q):  # linear interpolation, same as numpy.percentile's default
+        if not times:
+            return None
+        k = (len(times) - 1) * q / 100.0
+        lo, hi = int(k), min(int(k) + 1, len(times) - 1)
+        return round(times[lo] + (times[hi] - times[lo]) * (k - lo), 4)
+
+    return {
+        "controller": stats[0].get("controller"),
+        "n_routes": len(stats),
+        "counts": dict(counts),
+        "fallback_rate": round((counts["fallback_lqr"] + counts["fallback_pid"]) / tracked, 6) if tracked else None,
+        "fallback_lqr_rate": round(counts["fallback_lqr"] / tracked, 6) if tracked else None,
+        "lowspeed_rate": round(counts["lowspeed"] / counts["ticks"], 6) if counts["ticks"] else None,
+        "solve_ms_p50": pct(50), "solve_ms_p99": pct(99),
+        "solve_ms_max": round(times[-1], 4) if times else None,
+    }
 
 
 def main():
@@ -100,6 +141,12 @@ def main():
             summary["n_metric_routes"] = len(have)
     except Exception as e:  # noqa: BLE001
         summary["efficiency_smoothness_error"] = f"{type(e).__name__}: {e}"[:300]
+
+    # ---- tracker statistics (C3) ----
+    tracker = aggregate_tracker_stats(
+        os.path.join(args.save_dir, r.get("save_name", ""), "tracker_stats.json") for r in records)
+    if tracker is not None:
+        summary["tracker"] = tracker
 
     # ---- multi-ability (220 only) ----
     if n == 220:

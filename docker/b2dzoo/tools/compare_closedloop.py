@@ -16,6 +16,15 @@ if "--filter" in args:
 if args:
     root = args[0]
 
+def _tracker_cols(t):
+    """C3: fallback rate and solver time (summary["tracker"]; '-' for runs without tracker stats)."""
+    if not t:
+        return ["-", "-"]
+    fb = "-" if t.get("fallback_rate") is None else f'{100 * t["fallback_rate"]:.2f}'
+    tm = "-" if t.get("solve_ms_p50") is None else f'{t["solve_ms_p50"]:.2f} / {t["solve_ms_p99"]:.2f}'
+    return [fb, tm]
+
+
 rows = []
 for p in sorted(glob.glob(os.path.join(root, "*", "summary.json"))):
     s = json.load(open(p))
@@ -29,8 +38,9 @@ for p in sorted(glob.glob(os.path.join(root, "*", "summary.json"))):
         str(s.get("driving_efficiency", "-")), str(s.get("driving_smoothness", "-")),
         str(inf.get("collisions_vehicle", 0) + inf.get("collisions_pedestrian", 0) + inf.get("collisions_layout", 0)),
         str(inf.get("red_light", 0)), str(inf.get("outside_route_lanes", 0)),
-    ])
-hdr = ["tag", "routes", "DS", "SR[%]", "efficiency", "smoothness", "collisions", "red_light", "off_lane"]
+    ] + _tracker_cols(s.get("tracker")))
+hdr = ["tag", "routes", "DS", "SR[%]", "efficiency", "smoothness", "collisions", "red_light", "off_lane",
+       "fallback[%]", "solve p50/p99 [ms]"]
 print("| " + " | ".join(hdr) + " |")
 print("|" + "---|" * len(hdr))
 for r in rows:

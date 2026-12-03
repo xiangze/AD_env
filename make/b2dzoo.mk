@@ -71,6 +71,9 @@ SVC ?= b2d-zoo
 b2d-shell: ## コンテナに入る（SVC=b2d-zoo|b2d-hydranext）
 	$(B2D_EXEC) $(SVC) bash
 
+b2d-build-acados: ## b2dzoo に acados を重ねたイメージ（b2dzoo-acados:latest。B2D_CONTROLLER=acados 用。C3）
+	docker build -f docker/b2dzoo-acados.Dockerfile -t b2dzoo-acados:latest .
+
 b2d-carla: b2d-dirs ## CARLA 0.9.15 を取得
 	$(B2D_COMPOSE) run --rm --no-deps b2d-zoo bash /workspace/tools/install_carla.sh
 

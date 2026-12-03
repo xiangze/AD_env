@@ -63,7 +63,10 @@
   - 完了条件: 計画そのままの値と追従後の値を並べた表を `docs/baseline.md` に記録。追従器を恒等写像にしたとき、元の開ループ指標と一致するテストがある
   - 懸念: 開ループの限界（追従誤差が次の観測に戻らない）は残る。結果の解釈にそのことを明記する
 
-- [ ] C3 閉ループでの acados 本格対応
+- [~] C3 閉ループでの acados 本格対応
+  - 2026-12-03 b2dzoo は WITH_ACADOS=0 でビルドしてあり acados が無い。人間の判断で、作り直さずに上に重ねるイメージ（docker/b2dzoo-acados.Dockerfile → b2dzoo-acados:latest、compose は B2D_IMAGE で切り替え）。b2dzoo-acados:latest 6a3aec1cbc2b（acados v0.4.0 + t_renderer 0.0.34、numpy 1.20.0 のまま）
+  - 2026-12-03 trajectory_tracker.py: acados が解けないティックは同じ参照を LQR で解く（tracker_mode=lqr_fallback）、LQR も駄目なら PID。ティックの内訳（追従・低速 PID・LQR fallback・PID fallback）と、主の追従器の解く時間（perf_counter、ms）を数え、agent が各ルートの save/<route>/tracker_stats.json に書く。summarize_closedloop.py が summary.json の tracker に集計（fallback 率、solve_ms p50/p99/max）、compare_closedloop.py の表にも出す。コンテナ内の単体確認: 200 ティック全部 acados で解けて p50 0.34 ms / p99 0.57 ms
+  - 実行中: B2D_IMAGE=b2dzoo-acados:latest make b2d-eval ALGO=uniad_tiny ROUTES=dev10 CONTROLLER=acados TAG=uniad_tiny_acados_dev10_c3 → lqr（TAG=uniad_tiny_lqr_dev10_c3。A6 の lqr には solve 時間が無いので取り直し。揺れの大きさも分かる）→ b2d-compare 2026-12-03 開始。pid は A6 の結果を使う（pid の経路は変わっていない）
   - 前提: A6, B4
   - 内容: `B2D_CONTROLLER=acados` を検証・調整する（横方向は MPC、縦方向は既定どおり PID）。solve 失敗時は LQR に切り替える fallback と、その回数のログ
   - 完了条件: dev10 で pid / lqr / acados の 3 通りの DS・SR・solve 時間（p50/p99）を記録。20 Hz（50 ms）の制御周期に p99 が収まる

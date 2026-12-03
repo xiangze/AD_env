@@ -85,6 +85,10 @@ replay と rollout の違いは `docs/baseline.md` の「replay と rollout の�
 | `driving_efficiency` / `driving_smoothness` | Bench2Drive の効率・滑らかさ（220 ルートのときだけ意味がある） |
 | `n_routes` / `n_recorded` / `n_completed` | ルート数 / 結果が記録されたルート数 / 完走したルート数 |
 | `infr_<種類>` | 違反の件数（`collisions_vehicle`、`red_light`、`outside_route_lanes` など。summary.json の `infractions` のキー） |
+| `tracker_solve_ms_p50` / `tracker_solve_ms_p99` / `tracker_solve_ms_max` | 追従器（lqr / acados）の 1 回の解く時間 [ms]（`time.perf_counter` で測った壁時計時間）の、全ルート・全ティックでの 50 / 99 パーセンタイル（線形補間）と最大。低速で PID に任せたティックは含まない。pid の run には無い |
+| `tracker_fallback_rate` | 追従したティック（低速で PID に任せたティックを除く）のうち、主の追従器が解けず別の制御に切り替えた割合（acados → LQR と、→ PID の合計） |
+| `tracker_fallback_lqr_rate` | そのうち acados → LQR の割合 |
+| `tracker_lowspeed_rate` | 全ティックのうち、速度 < 1 m/s か計画が短いため PID に任せた割合 |
 | `vram_peak_mib` | 評価中の GPU メモリ使用量の最大値 [MiB]（デスクトップなどほかのプロセスを含む `nvidia-smi` の値） |
 
 - CARLA の画質（`CARLA_QUALITY=Low`）を変えた結果は、`data` を `bench2drive-dev10-low` のように分ける。
