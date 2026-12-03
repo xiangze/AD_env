@@ -7,8 +7,11 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+# repository layout, or inside the b2dzoo container (tools at /workspace/tools, make b2d-test)
+_CANDIDATES = [os.path.join(REPO, "docker", "b2dzoo", "tools", "summarize_closedloop.py"),
+               "/workspace/tools/summarize_closedloop.py"]
 _spec = importlib.util.spec_from_file_location(
-    "summarize_closedloop", os.path.join(REPO, "docker", "b2dzoo", "tools", "summarize_closedloop.py"))
+    "summarize_closedloop", next(p for p in _CANDIDATES if os.path.isfile(p)))
 sc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sc)
 
