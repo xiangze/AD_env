@@ -74,6 +74,71 @@ export-plan-vad: prep-vad ## VAD を推論し plans/vad_plan.npz を書き出す
 	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp vad:/workspace/VAD/work_dirs/vad_plan.npz $(PLANS)/vad_plan.npz
 	@echo "✓ $(PLANS)/vad_plan.npz"
 
+# ---- C2: 追従後の軌跡で開ループ指標を計算し直す（score-sv2-tracked の UniAD / VAD 版） --------
+# record-planning-*: 通常の評価と同じ推論を、指標の入力（正解軌跡・占有グリッド・正解の箱）を記録しながら回す（GPU）。
+# score-tracked-*  : 記録した入力で、計画そのままと追従後（rollout_tracking.py の npz）を同じ上流の指標で採点（CPU）。
+#   CTRL=identity は「計画どおりに走る追従器」。元の開ループ指標と一致することの確認に使う。
+# 計画とフレームの対応は score_tracked.py が確かめる（plan.npz と記録した予測が一致しなければ止まる）。
+CTRL ?= lqr
+SCORE_TRACKED = python tools_cosim/score_tracked.py
+# 結果の JSON の置き場所（control/ は root 所有で、acados コンテナからしか書けない）
+SCORE_OUT ?= $(PLANS)
+# UniAD は --eval で通常の開ログの表も出す（CTRL=identity の値と突き合わせるため。uniad_dist_eval.sh と同じ）
+UNIAD_REC_EVAL ?= --eval bbox
+record-planning-uniad: prep-uniad ## UniAD の開ループ指標の入力を記録（GPU。plans/uniad_planning_inputs.npz）
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d uniad2
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c \
+	  "cd /workspace/UniAD && mkdir -p work_dirs && rm -f work_dirs/uniad_planning_inputs.npz && \
+	   CUDA_VISIBLE_DEVICES=0 torchrun --nproc_per_node=1 --master_port=29511 \
+	     tools_cosim/record_planning_inputs.py uniad work_dirs/uniad_planning_inputs.npz \
+	     tools/test.py $(UNIAD_PLAN_CFG) $(UNIAD_PLAN_CKPT) --launcher pytorch --out work_dirs/uniad_results_rec.pkl $(UNIAD_REC_EVAL) && \
+	   test -s work_dirs/uniad_planning_inputs.npz && \
+	   python tools_cosim/extract_plan.py --in work_dirs/uniad_results_rec.pkl --out work_dirs/uniad_plan_rec.npz"
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp uniad2:/workspace/UniAD/work_dirs/uniad_planning_inputs.npz $(PLANS)/uniad_planning_inputs.npz
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp uniad2:/workspace/UniAD/work_dirs/uniad_plan_rec.npz $(PLANS)/uniad_plan_rec.npz
+	@echo "✓ $(PLANS)/uniad_planning_inputs.npz, uniad_plan_rec.npz（同じ推論の計画。rollout-rec-uniad で追従させる）"
+
+record-planning-vad: prep-vad ## VAD の開ループ指標の入力を記録（GPU。plans/vad_planning_inputs.npz）
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d vad
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec vad bash -c \
+	  "cd /workspace/VAD && mkdir -p work_dirs && rm -f work_dirs/vad_planning_inputs.npz && \
+	   CUDA_VISIBLE_DEVICES=0 python tools_cosim/record_planning_inputs.py vad work_dirs/vad_planning_inputs.npz \
+	     tools/test.py $(VAD_CONFIG) $(VAD_CKPT) --launcher none --tmpdir tmp --out work_dirs/vad_results_rec.pkl $(VAD_TEST_OPTS) && \
+	   test -s work_dirs/vad_planning_inputs.npz && \
+	   python tools_cosim/extract_plan.py --in work_dirs/vad_results_rec.pkl --out work_dirs/vad_plan_rec.npz"
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp vad:/workspace/VAD/work_dirs/vad_planning_inputs.npz $(PLANS)/vad_planning_inputs.npz
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp vad:/workspace/VAD/work_dirs/vad_plan_rec.npz $(PLANS)/vad_plan_rec.npz
+	@echo "✓ $(PLANS)/vad_planning_inputs.npz, vad_plan_rec.npz（同じ推論の計画。rollout-rec-vad で追従させる）"
+
+# 記録と同じ推論の計画（*_plan_rec.npz）を追従器で走らせる（acados コンテナ。A5 の rollout と同じ設定）
+rollout-rec-%: up-acados ## 記録と同じ推論の計画を追従器で走らせる（rollout-rec-uniad / rollout-rec-vad、CTRL=lqr|acados）
+	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
+	  python /workspace/tools_cosim/rollout_tracking.py --controller $(CTRL) \
+	    --plan /data/plans/$*_plan_rec.npz --out /out/$*_tracked_$(CTRL)_rec.npz --csv /out/$*_tracked_$(CTRL)_rec.csv \
+	    --wheelbase $(WB)
+
+# $(1)=uniad|vad, $(2)=サービス名, $(3)=コンテナ内の作業ディレクトリ
+define SCORE_TRACKED_RULE
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d $(2)
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec $(2) mkdir -p $(3)/work_dirs/score_tracked
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp $(PLANS)/$(1)_planning_inputs.npz $(2):$(3)/work_dirs/score_tracked/inputs.npz
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp $(PLANS)/$(1)_plan_rec.npz $(2):$(3)/work_dirs/score_tracked/plan.npz
+	$(if $(filter identity,$(CTRL)),,$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp $(CONTROL)/$(1)_tracked_$(CTRL)_rec.npz $(2):$(3)/work_dirs/score_tracked/tracked.npz)
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec $(2) bash -c \
+	  "cd $(3) && CUDA_VISIBLE_DEVICES= $(SCORE_TRACKED) $(1) --inputs work_dirs/score_tracked/inputs.npz \
+	     --plan work_dirs/score_tracked/plan.npz \
+	     --tracked $(if $(filter identity,$(CTRL)),identity,work_dirs/score_tracked/tracked.npz) \
+	     --out work_dirs/score_tracked/$(1)_score_tracked_$(CTRL).json"
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp $(2):$(3)/work_dirs/score_tracked/$(1)_score_tracked_$(CTRL).json $(SCORE_OUT)/$(1)_score_tracked_$(CTRL).json
+	@echo "✓ $(SCORE_OUT)/$(1)_score_tracked_$(CTRL).json"
+endef
+
+score-tracked-uniad: ## UniAD の計画と追従後の軌跡を同じ指標で採点（CPU。CTRL=lqr|acados|identity）
+	$(call SCORE_TRACKED_RULE,uniad,uniad2,/workspace/UniAD)
+
+score-tracked-vad: ## VAD の計画と追従後の軌跡を同じ指標で採点（CPU。CTRL=lqr|acados|identity）
+	$(call SCORE_TRACKED_RULE,vad,vad,/workspace/VAD)
+
 # ---- 協調実行(plans/ を acados に通して control/ に制御トレース) --------
 cosim-uniad: acados-gen ## UniAD の計画を acados で replay
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \

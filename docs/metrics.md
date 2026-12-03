@@ -11,7 +11,7 @@
 | 列 | 意味 |
 |---|---|
 | `record` | 元になった `docs/baseline.md` の記録（A2-rebase、B4 など） |
-| `track` | 系統: `open_loop` / `tracking_replay` / `tracking_rollout` / `navsim` / `closed_loop` |
+| `track` | 系統: `open_loop` / `open_loop_tracked`（C2: 追従後の軌跡で開ループ指標を採点し直したもの）/ `tracking_replay` / `tracking_rollout` / `navsim` / `closed_loop` |
 | `planner` | プランナ（uniad、vad、uniad_tiny、sparsedrivev2 など） |
 | `controller` | 制御器（lqr、acados、pid。開ループは `none`） |
 | `data` | データ（nuscenes-mini-val、bench2drive-dev10 など。CARLA の画質を変えたときは名前に入れる） |
@@ -39,6 +39,9 @@ UniAD と VAD は同じ「L2」「衝突率」という言葉で、別の量を�
 
 - UniAD の表を `planning_evaluation_strategy="stp3"` で出した場合は 0〜t の平均になる。collector はその表を読まずに止まる（名前が `l2_at_` のまま混ざらないように）。
 - `runs/README.md` の標準名 `l2_1s` などは定義が名前から分からないので、この表では使わない。
+- `open_loop_tracked`（C2、`score_tracked.py`）も同じ名前・同じ定義（上流の指標コードそのもの）。違うのは採点する軌跡だけで、
+  計画の代わりに追従器（`controller` 列）が走った軌跡を使う。`controller=identity` は計画どおりに走る追従器で、
+  `open_loop` と同じ値になる。開ループのままなので、追従誤差は次の観測に戻らない（閉ループの評価ではない）。
 
 ## 追従制御（オフライン）
 

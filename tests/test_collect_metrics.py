@@ -184,3 +184,19 @@ def test_repo_sources_file_is_valid():
         k = (s["record"], s["planner"], s["controller"], s["data"], s["track"])
         assert k not in keys
         keys.add(k)
+
+
+def test_score_tracked_adapters(tmp_path):
+    p = tmp_path / "uniad_score_tracked_lqr.json"
+    p.write_text(json.dumps({"plan": {"l2_at_1.0s": 0.9}, "tracked": {"l2_at_1.0s": 1.1},
+                             "delta": {"l2_at_1.0s": 0.2}, "controller": "lqr"}))
+    rows = cm.collect([
+        _src(track="open_loop_tracked", controller="none", adapter="score_tracked_plan", path=str(p)),
+        _src(track="open_loop_tracked", controller="lqr", adapter="score_tracked_tracked", path=str(p)),
+    ])
+    assert [(r["controller"], r["metric"], r["value"]) for r in rows] == [
+        ("none", "l2_at_1.0s", 0.9), ("lqr", "l2_at_1.0s", 1.1)]
+    bad = tmp_path / "bad.json"
+    bad.write_text("{}")
+    with pytest.raises(ValueError, match="score_tracked"):
+        cm.read_score_tracked_tracked(str(bad))

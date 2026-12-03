@@ -184,6 +184,26 @@ def read_runs_metrics(path: str) -> Dict[str, float]:
     return out
 
 
+def _read_score_tracked(path: str, part: str) -> Dict[str, float]:
+    s = json.load(open(path))
+    if part not in s or not isinstance(s[part], dict):
+        raise ValueError(f"{path}: no {part!r} part (not a score_tracked.py result?)")
+    return dict(s[part])
+
+
+def read_score_tracked_plan(path: str) -> Dict[str, float]:
+    """score_tracked.py の JSON の plan（計画そのものを、記録した入力で採点し直した値）。"""
+    return _read_score_tracked(path, "plan")
+
+
+def read_score_tracked_tracked(path: str) -> Dict[str, float]:
+    """score_tracked.py の JSON の tracked（追従器が走った軌跡を、同じ指標で採点した値）。
+
+    指標名は開ループと同じ（定義が同じなので）。計画か追従後かは track と controller の列で分ける。
+    """
+    return _read_score_tracked(path, "tracked")
+
+
 ADAPTERS: Dict[str, Callable[[str], Dict[str, float]]] = {
     "uniad_openloop_log": read_uniad_openloop_log,
     "vad_openloop_log": read_vad_openloop_log,
@@ -192,6 +212,8 @@ ADAPTERS: Dict[str, Callable[[str], Dict[str, float]]] = {
     "navsim_score": read_navsim_score,
     "b2d_summary": read_b2d_summary,
     "runs_metrics": read_runs_metrics,
+    "score_tracked_plan": read_score_tracked_plan,
+    "score_tracked_tracked": read_score_tracked_tracked,
 }
 
 

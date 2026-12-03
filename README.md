@@ -71,7 +71,7 @@ Most documents are in Japanese.
 ## Tests
 
 ```bash
-python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py
+python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py
 make check                     # the check target of Makefile.runs (runs/ contract, video_eval)
 ```
 
