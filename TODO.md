@@ -81,13 +81,15 @@
   - 完了条件: 仮説ごとの DS・衝突・停止の表と、効いた要因の結論を docs/baseline.md に記録。pid との差の主な原因が説明できる
   - 懸念: dev10 1 本が約 6 時間、同じ設定でも DS が ±3 程度揺れる（C3 の lqr 取り直し）。run の数は着手前に人間と決める（**run の計画を書いて止まる**）
 
-- [ ] C4 交通制約の注入
+- [~] C4 交通制約の注入
   - 前提: C3
   - 内容: Lanelet2 の地図 → behavior_velocity 相当の処理（停止線・信号・速度制限）→ NMPC の制約（速度上限・停止位置）。まずオフライン追従（`run_cosim.py`）で試し、次に閉ループへ
   - 完了条件: 停止線のあるシナリオで、制約あり・なしの停止位置誤差と違反回数を比較した表
   - 懸念: 範囲が大きい。CommonRoad の試作と二重管理にならないよう、どちらを正とするかを着手前に人間に確認する（**着手前に止まる**）
   - 2026-12-08 着手前の調査を docs/c4_traffic_rules.md に書いた。推奨は「CARLA の地図 API を正（閉ループの違反判定と同じ地図・actor）、nuScenes の stop_line でオフライン、地図の取り出しは差し替えられる provider にして Lanelet2 は後から足せる形」。「CommonRoad の試作」はリポジトリにも隣のフォルダにも見当たらない
   - 質問: 正にするライブラリ（A: CARLA 地図 API / B: Lanelet2 / C: CommonRoad）と、CommonRoad の試作の場所
+  - 2026-12-08 人間の判断で A（CARLA の地図 API を正）。オフラインまで済み: `src/adenv/traffic/`（停止領域・速度制限で計画の時間を付け直す。numpy だけ）、`nusc_stop_areas.py`（nuScenes の stop_line を計画の座標に）、`traffic_rollout.py`（制約なし・ありの追従比較）、`make traffic-areas` / `traffic-rollout`。mini の信号 5 場面（止まれるのは 3）で、制約ありは止まれる場面の違反 0、停止位置の誤差 LQR 0.34 m・acados 0.24 m（docs/baseline.md の C4）
+  - 次: 閉ループ。CARLA の provider（`TrafficLight.get_stop_waypoints`・状態、停止標識の landmark、速度標識）→ TrajectoryTracker で計画を制約してから追従器に渡す → Bench2Drive の RunningStopTest / RunningRedLightTest で制約なし・ありを比べる。dev10 は信号・停止標識の違反が少ない（A6 の pid で停止標識 1、赤信号 0）ので、停止線のあるルートの選び方を決める必要がある
 
 - [ ] C5 BEVFormer の TensorRT 化
   - 前提: B1, C1

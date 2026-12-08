@@ -139,6 +139,25 @@ score-tracked-uniad: ## UniAD の計画と追従後の軌跡を同じ指標で�
 score-tracked-vad: ## VAD の計画と追従後の軌跡を同じ指標で採点（CPU。CTRL=lqr|acados|identity）
 	$(call SCORE_TRACKED_RULE,vad,vad,/workspace/VAD)
 
+# ---- C4: 停止線の制約（オフライン。docs/c4_traffic_rules.md） ------------------------------
+# traffic-areas  : nuScenes の stop_line を各フレームの計画の座標に（uniad2。トークンは UniAD の計画から、
+#                  VAD の記録した正解軌跡で座標と順番を確かめる）
+# traffic-rollout: VAD の計画を、制約なし・あり（停止線の手前で止まるよう時間を付け直す）で追従させて比べる（acados）
+traffic-areas: ## nuScenes の停止線を計画の座標に（plans/stop_areas.npz。C4）
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) up -d uniad2
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec uniad2 mkdir -p /workspace/UniAD/work_dirs/c4
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp $(PLANS)/uniad_plan_rec.npz uniad2:/workspace/UniAD/work_dirs/c4/plan.npz
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp $(PLANS)/vad_planning_inputs.npz uniad2:/workspace/UniAD/work_dirs/c4/vad_inputs.npz
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) exec uniad2 bash -c "cd /workspace/UniAD && python tools_cosim/nusc_stop_areas.py \
+	  --dataroot data/nuscenes --version v1.0-mini --plan work_dirs/c4/plan.npz --out work_dirs/c4/stop_areas.npz \
+	  --check-gt work_dirs/c4/vad_inputs.npz"
+	$(PLAN_COMPOSE) --env-file $(ENV_FILE) cp uniad2:/workspace/UniAD/work_dirs/c4/stop_areas.npz $(PLANS)/stop_areas.npz
+
+traffic-rollout: up-acados ## 停止線の制約なし・ありで VAD の計画を追従（CTRL=lqr|acados。control/vad_traffic_$(CTRL).json）
+	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados python /workspace/tools_cosim/traffic_rollout.py \
+	  --plan /data/plans/vad_plan_rec.npz --areas /data/plans/stop_areas.npz --controller $(CTRL) \
+	  --out /out/vad_traffic_$(CTRL).json --wheelbase $(WB)
+
 # ---- 協調実行(plans/ を acados に通して control/ に制御トレース) --------
 cosim-uniad: acados-gen ## UniAD の計画を acados で replay
 	$(AC_COMPOSE) --env-file $(ENV_FILE) exec acados \
