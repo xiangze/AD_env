@@ -92,6 +92,7 @@
   - （旧）次: 閉ループ。CARLA の provider（`TrafficLight.get_stop_waypoints`・状態、停止標識の landmark、速度標識）→ TrajectoryTracker で計画を制約してから追従器に渡す → Bench2Drive の RunningStopTest / RunningRedLightTest で制約なし・ありを比べる。dev10 は信号・停止標識の違反が少ない（A6 の pid で停止標識 1、赤信号 0）ので、停止線のあるルートの選び方を決める必要がある
   - 2026-12-08 人間の指示で、閉ループのルート一覧と交通規則は Lanelet2 で（docs/c4_traffic_rules.md の「閉ループは Lanelet2 で」）。Lanelet2 は submodule にせず `external/lock.json` に固定（タグ 1.2.3、コミット ae39c8d673264afac2339c4f0252df53a7ba82dd、cp38 wheel の sha256 も記録）、`make lanelet2-fetch`。CARLA の OpenDRIVE から全 12 町の Lanelet2 地図（`make lanelet2-maps`、サーバ・GPU 不要）、Bench2Drive-220 の解析とルート一覧 `closedloop/routes/stopline10.txt`（停止標識 5・信号 5。`make lanelet2-routes`）、閉ループの provider `closedloop/team_code/lanelet2_traffic.py`（`B2D_TRAFFIC=lanelet2`、既定 off）、`make lanelet2-test`（66 件）
   - 次: 閉ループの比較（GPU、数時間）。`make b2d-eval ALGO=uniad_tiny CONTROLLER=<pid|lqr|acados> ROUTES=stopline10 TRAFFIC=<off|lanelet2>` の 6 run で、RunningStopTest / RunningRedLightTest の違反数と停止位置の誤差、`traffic.geom_offsets_m`（地図の線と actor の位置のずれ）を表にする。**実行前に人間の了承を得る**
+  - 2026-12-08 人間の了承あり。実行中: `logs/agent/c4_stopline10.sh`（uniad_tiny × pid/lqr/acados × TRAFFIC off/lanelet2、stopline10、B2D_IMAGE=b2dzoo-acados:latest、TAG=uniad_tiny_<ctrl>_stopline10_<off|l2>_c4）開始 23:01
 
 - [ ] C5 BEVFormer の TensorRT 化
   - 前提: B1, C1
