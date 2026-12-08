@@ -380,3 +380,11 @@
 
 - 読み方: 止まれる場面では、制約ありで違反 0、停止位置の誤差は 0.2〜0.6 m（acados のほうが平均で近い）。制約なしは全部の場面で停止線を越える（記録された運転は青で通過しているので当然。オフラインは「赤だったら」の幾何の確認）。
 - 限界: mini は信号の場面が 5 つだけで、停止標識の場面は無かった。信号の色と速度制限は nuScenes に無いので、信号の判断と速度制限は閉ループ（CARLA）で確かめる。
+
+## C4 Lanelet2 の地図とルート一覧（オフライン、CARLA の OpenDRIVE、Bench2Drive-220）— 2026-12-08
+- Lanelet2: タグ 1.2.3、コミット ae39c8d673264afac2339c4f0252df53a7ba82dd、wheel `lanelet2-1.2.3-cp38-cp38-manylinux_2_27_x86_64.whl`（sha256 96e1cbfb7877a418c784e345ff15d75e5218759f5eb54296fcad68dc6566a21a）。`external/lock.json`
+- 地図（`make lanelet2-maps`、b2dzoo イメージ、全 12 町 約 40 秒）: lanelet / 信号 / 停止標識 = Town01 124/72/0、Town03 411/112/18、Town04 463/121/9、Town05 482/200/34、Town07 276/42/42、Town10HD 168/58/7、Town11 2,355/1,373/0、Town12 7,810/3,109/1,723、Town13 9,275/3,036/3,461、Town15 890/72/14。車線キーの重複は各町 0〜1
+- ルート（`make lanelet2-routes`）: 220 ルートで lanelet の切れ目 0・引けない点 0。信号を越える 58、停止標識を越える 30。選んだ 10 本は `closedloop/routes/stopline10.txt`
+- テスト: `make lanelet2-test` 66 件通過（地図・ルート・実行時・Town01 の実地図での provider・追従器）
+- 閉ループの比較（`TRAFFIC=off` / `lanelet2`）はまだ（GPU の実行は人間の了承待ち）
+- 詳細: docs/c4_traffic_rules.md の「閉ループは Lanelet2 で」。commit: agent/C4-traffic-constraints のこのあとのコミット

@@ -5,6 +5,7 @@
 #   run_closedloop.sh <algo> [routes]
 #     algo   : uniad_tiny | uniad_base | vad | hydranext
 #     routes : dev10 (default, 10 routes, smoke test) | 220 (official Bench2Drive-220) | <path.xml>
+#              | <name> or <ids.txt>: Bench2Drive-220 route ids (closedloop/routes/<name>.txt, e.g. stopline10)
 #
 #   environment (make/b2dzoo.mk passes these):
 #     B2D_CONTROLLER   pid | lqr | simple | acados  (default pid = upstream behaviour)
@@ -33,7 +34,7 @@
 # =============================================================================
 set -uo pipefail
 
-ALGO="${1:?usage: run_closedloop.sh <uniad_tiny|uniad_base|vad|hydranext> [dev10|220|routes.xml]}"
+ALGO="${1:?usage: run_closedloop.sh <uniad_tiny|uniad_base|vad|hydranext> [dev10|220|routes.xml|ids-name]}"
 ROUTES_ARG="${2:-${ROUTES:-dev10}}"
 CONTROLLER="${B2D_CONTROLLER:-pid}"
 GPU_RANK="${GPU_RANK:-0}"
@@ -45,11 +46,35 @@ CKPT_DIR="${CKPT_DIR:-/workspace/ckpts}"
 EVAL_ROOT="${B2D_EVAL_ROOT:-/workspace/eval}"
 TOOLS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# A route-id list (closedloop/routes/<name>.txt, e.g. stopline10 from make lanelet2-routes): the
+# routes with those ids are copied from bench2drive220.xml into <eval>/routes/<name>.xml.
+AD_ROUTES="${AD_ROUTES:-/workspace/ad_closedloop/routes}"
 case "${ROUTES_ARG}" in
     dev10) ROUTES_XML="${B2D}/leaderboard/data/drivetransformer_bench2drive_dev10.xml"; RNAME=dev10 ;;
     220)   ROUTES_XML="${B2D}/leaderboard/data/bench2drive220.xml"; RNAME=b2d220 ;;
-    *)     ROUTES_XML="$(readlink -f "${ROUTES_ARG}")"; RNAME="$(basename "${ROUTES_ARG}" .xml)" ;;
+    *.txt|*/*.txt) IDS="$(readlink -f "${ROUTES_ARG}")"; RNAME="$(basename "${ROUTES_ARG}" .txt)" ;;
+    *)     if [ -f "${AD_ROUTES}/${ROUTES_ARG}.txt" ]; then IDS="${AD_ROUTES}/${ROUTES_ARG}.txt"; RNAME="${ROUTES_ARG}"
+           else ROUTES_XML="$(readlink -f "${ROUTES_ARG}")"; RNAME="$(basename "${ROUTES_ARG}" .xml)"; fi ;;
 esac
+if [ -n "${IDS:-}" ]; then
+    mkdir -p "${EVAL_ROOT}/routes"
+    ROUTES_XML="${EVAL_ROOT}/routes/${RNAME}.xml"
+    python - "${IDS}" "${B2D}/leaderboard/data/bench2drive220.xml" "${ROUTES_XML}" <<'PY' || exit 2
+import sys, xml.etree.ElementTree as ET
+ids = [l.split("#")[0].strip() for l in open(sys.argv[1])]
+ids = [i for i in ids if i]
+root = ET.parse(sys.argv[2]).getroot()
+by_id = {r.get("id"): r for r in root.iter("route")}
+missing = [i for i in ids if i not in by_id]
+if missing:
+    sys.exit("route ids not in bench2drive220.xml: %s" % missing)
+out = ET.Element("routes")
+for i in ids:
+    out.append(by_id[i])
+ET.ElementTree(out).write(sys.argv[3])
+print("routes: %d ids from %s -> %s" % (len(ids), sys.argv[1], sys.argv[3]))
+PY
+fi
 [ -f "${ROUTES_XML}" ] || { echo "routes not found: ${ROUTES_XML}"; exit 2; }
 
 case "${ALGO}" in
@@ -93,7 +118,16 @@ fi
 bash "${TOOLS}/b2d_links.sh"
 cd "${B2D}" || exit 1
 
-TAG="${TAG:-${ALGO}_${CONTROLLER}_${RNAME}${QSUFFIX}}"
+# C4: runs with the Lanelet2 traffic rules get their own tag (_l2, _l2map for TRAFFIC_GEOM=lanelet2)
+TSUFFIX=""
+case "${B2D_TRAFFIC:-off}" in
+    off|0|"") ;;
+    lanelet2) TSUFFIX="_l2"; [ "${B2D_TRAFFIC_GEOM:-actor}" = lanelet2 ] && TSUFFIX="_l2map"
+              [ -f "${B2D_LANELET2_MAPS:-/workspace/external/lanelet2_maps}/build_summary.json" ] \
+                  || { echo "Lanelet2 maps missing (make lanelet2-fetch lanelet2-maps)"; exit 2; } ;;
+    *) echo "B2D_TRAFFIC must be off or lanelet2"; exit 2 ;;
+esac
+TAG="${TAG:-${ALGO}_${CONTROLLER}_${RNAME}${QSUFFIX}${TSUFFIX}}"
 OUT="${EVAL_ROOT}/${TAG}"
 mkdir -p "${OUT}/save" "${OUT}/logs"
 

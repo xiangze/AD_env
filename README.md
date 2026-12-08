@@ -64,6 +64,7 @@ Most documents are in Japanese.
 | [docs/reference_diff.md](docs/reference_diff.md) | Reference-generation decisions and how the four pre-merge implementations differed |
 | [docs/baseline.md](docs/baseline.md) | Evaluation baselines (open loop, tracking) and what replay / rollout mean |
 | [docs/results_summary.md](docs/results_summary.md) | One-page summary of all results so far (open loop, tracking, CARLA closed loop, stop lines) |
+| [docs/c4_traffic_rules.md](docs/c4_traffic_rules.md) | Traffic rules (stop lines, lights, speed limits): library survey, Lanelet2 maps from CARLA, route list, closed-loop use |
 | [docs/metrics.md](docs/metrics.md) | Metric names and definitions for the all-track table (`make collect-metrics` → `docs/metrics_table.csv`) |
 | [runs/README.md](runs/README.md) | Where evaluation results (runs/) go and how they are compared |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [TODO.md](TODO.md) | Instructions and the work list for coding agents (Claude Code / Codex) |
@@ -72,7 +73,7 @@ Most documents are in Japanese.
 ## Tests
 
 ```bash
-python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py tests/test_traffic_rules.py tests/test_traffic_rollout.py
+python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py tests/test_traffic_rules.py tests/test_traffic_rollout.py tests/test_traffic_runtime.py tests/test_lanelet2_routes.py
 make check                     # the check target of Makefile.runs (runs/ contract, video_eval)
 ```
 

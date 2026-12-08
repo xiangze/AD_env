@@ -1,0 +1,19 @@
+{
+  "_comment": "Pinned external dependencies that are not submodules. Fetch with scripts/fetch_external.sh (make lanelet2-fetch); the sources, wheels and maps under external/ are git-ignored, this file is not.",
+  "lanelet2": {
+    "license": "BSD-3-Clause (LICENSE in the repository, checked 2026-12-08)",
+    "repo": "https://github.com/fzi-forschungszentrum-informatik/Lanelet2.git",
+    "tag": "1.2.3",
+    "commit": "ae39c8d673264afac2339c4f0252df53a7ba82dd",
+    "commit_note": "Tag 1.2.3 (lightweight tag on this commit, 'Release 1.2.3 (#421)', 2026-06-18 14:52 +0200). The PyPI wheel below was uploaded 2026-06-18 15:19 UTC by the release workflow.",
+    "upstream_master_at_fetch": "de0b1789fa2c8966815dd6f99eeb1d09825f0111",
+    "fetched": "2026-12-08",
+    "wheel": {
+      "version": "1.2.3",
+      "name": "lanelet2-1.2.3-cp38-cp38-manylinux_2_27_x86_64.whl",
+      "platform": "manylinux_2_27_x86_64",
+      "sha256": "96e1cbfb7877a418c784e345ff15d75e5218759f5eb54296fcad68dc6566a21a",
+      "why_this_version": "Latest release; it still ships a cp38 wheel (the b2dzoo images run Python 3.8, glibc 2.31 >= 2.27). The sha256 equals the digest PyPI lists for this file."
+    }
+  }
+}

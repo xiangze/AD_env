@@ -89,7 +89,9 @@
   - 2026-12-08 着手前の調査を docs/c4_traffic_rules.md に書いた。推奨は「CARLA の地図 API を正（閉ループの違反判定と同じ地図・actor）、nuScenes の stop_line でオフライン、地図の取り出しは差し替えられる provider にして Lanelet2 は後から足せる形」。「CommonRoad の試作」はリポジトリにも隣のフォルダにも見当たらない
   - 質問: 正にするライブラリ（A: CARLA 地図 API / B: Lanelet2 / C: CommonRoad）と、CommonRoad の試作の場所
   - 2026-12-08 人間の判断で A（CARLA の地図 API を正）。オフラインまで済み: `src/adenv/traffic/`（停止領域・速度制限で計画の時間を付け直す。numpy だけ）、`nusc_stop_areas.py`（nuScenes の stop_line を計画の座標に）、`traffic_rollout.py`（制約なし・ありの追従比較）、`make traffic-areas` / `traffic-rollout`。mini の信号 5 場面（止まれるのは 3）で、制約ありは止まれる場面の違反 0、停止位置の誤差 LQR 0.34 m・acados 0.23 m（docs/baseline.md の C4）
-  - 次: 閉ループ。CARLA の provider（`TrafficLight.get_stop_waypoints`・状態、停止標識の landmark、速度標識）→ TrajectoryTracker で計画を制約してから追従器に渡す → Bench2Drive の RunningStopTest / RunningRedLightTest で制約なし・ありを比べる。dev10 は信号・停止標識の違反が少ない（A6 の pid で停止標識 1、赤信号 0）ので、停止線のあるルートの選び方を決める必要がある
+  - （旧）次: 閉ループ。CARLA の provider（`TrafficLight.get_stop_waypoints`・状態、停止標識の landmark、速度標識）→ TrajectoryTracker で計画を制約してから追従器に渡す → Bench2Drive の RunningStopTest / RunningRedLightTest で制約なし・ありを比べる。dev10 は信号・停止標識の違反が少ない（A6 の pid で停止標識 1、赤信号 0）ので、停止線のあるルートの選び方を決める必要がある
+  - 2026-12-08 人間の指示で、閉ループのルート一覧と交通規則は Lanelet2 で（docs/c4_traffic_rules.md の「閉ループは Lanelet2 で」）。Lanelet2 は submodule にせず `external/lock.json` に固定（タグ 1.2.3、コミット ae39c8d673264afac2339c4f0252df53a7ba82dd、cp38 wheel の sha256 も記録）、`make lanelet2-fetch`。CARLA の OpenDRIVE から全 12 町の Lanelet2 地図（`make lanelet2-maps`、サーバ・GPU 不要）、Bench2Drive-220 の解析とルート一覧 `closedloop/routes/stopline10.txt`（停止標識 5・信号 5。`make lanelet2-routes`）、閉ループの provider `closedloop/team_code/lanelet2_traffic.py`（`B2D_TRAFFIC=lanelet2`、既定 off）、`make lanelet2-test`（66 件）
+  - 次: 閉ループの比較（GPU、数時間）。`make b2d-eval ALGO=uniad_tiny CONTROLLER=<pid|lqr|acados> ROUTES=stopline10 TRAFFIC=<off|lanelet2>` の 6 run で、RunningStopTest / RunningRedLightTest の違反数と停止位置の誤差、`traffic.geom_offsets_m`（地図の線と actor の位置のずれ）を表にする。**実行前に人間の了承を得る**
 
 - [ ] C5 BEVFormer の TensorRT 化
   - 前提: B1, C1

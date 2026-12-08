@@ -4,3 +4,7 @@ old
 _VAD
 __pycache__/
 .pytest_cache/
+
+# pinned externals (see external/lock.json, scripts/fetch_external.sh)
+external/*
+!external/lock.json

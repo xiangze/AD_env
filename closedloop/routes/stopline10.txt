@@ -1,0 +1,11 @@
+# Bench2Drive-220 route ids chosen by src/tools_cosim/lanelet2_routes.py --select 10 (Lanelet2 maps, see docs/c4_traffic_rules.md)
+2416  # Town12 57 m TL=0 STOP=1 VanillaNonSignalizedTurnEncounterStopsign
+25975  # Town07 52 m TL=1 STOP=0 VanillaSignalizedTurnEncounterGreenLight
+3904  # Town13 59 m TL=0 STOP=1 VanillaNonSignalizedTurnEncounterStopsign
+3144  # Town12 54 m TL=1 STOP=0 VanillaSignalizedTurnEncounterRedLight
+3189  # Town12 61 m TL=0 STOP=1 VanillaNonSignalizedTurnEncounterStopsign
+3876  # Town13 55 m TL=1 STOP=0 VanillaSignalizedTurnEncounterRedLight
+3905  # Town13 64 m TL=0 STOP=1 VanillaNonSignalizedTurnEncounterStopsign
+25968  # Town07 55 m TL=1 STOP=0 VanillaSignalizedTurnEncounterGreenLight
+27529  # Town04 70 m TL=0 STOP=1 PedestrianCrossing
+27582  # Town11 68 m TL=1 STOP=0 PedestrianCrossing

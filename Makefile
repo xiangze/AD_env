@@ -587,6 +587,7 @@ cosim-venv-clean: ## 追従制御用の venv を削除
 # cosim-vad-lqr は make/acados-lqr.mk にある(ここにあった「...」だけの定義が上書きしていた)
 # ---- Bench2DriveZoo / CARLA 閉ループ (UniAD, VAD, Hydra-NeXt) ---------------
 -include make/b2dzoo.mk
+include make/lanelet2.mk
 
 # ---- GPU 共有の事前チェック(GPU を使うターゲットに gpu-check-<svc> を挟む。最後に include)
 include make/gpucheck.mk

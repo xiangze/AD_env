@@ -23,6 +23,9 @@ B2D_CKPT_ROOT ?= $(or $(HOST_CKPT_DIR),/mnt/ckpts)
 ALGO         ?= uniad_tiny
 CONTROLLER   ?= pid
 LONGITUDINAL ?= pid
+# C4: TRAFFIC=lanelet2 constrains the plan with the Lanelet2 rules (make/lanelet2.mk); TRAFFIC_GEOM=actor|lanelet2
+TRAFFIC      ?= off
+TRAFFIC_GEOM ?= actor
 ROUTES       ?= dev10
 TAG          ?=
 # CARLA_QUALITY=Low: CARLA + model fit on one 12 GB GPU, but scores are only comparable among Low runs
@@ -95,8 +98,9 @@ b2d-test: b2d-up ## 追従器のテスト（CARLA・GPU 不要）
 b2d-carla-up: ## 外部 CARLA サーバを起動（profile external-carla）
 	$(B2D_COMPOSE) --profile external-carla up -d b2d-carla
 
-b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up) ## 閉ループ評価（ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|xml> CARLA_QUALITY=<Low>）
+b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up) ## 閉ループ評価（ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|stopline10|xml> TRAFFIC=<off|lanelet2> CARLA_QUALITY=<Low>）
 	$(B2D_EXEC) -e B2D_CONTROLLER=$(CONTROLLER) -e B2D_LONGITUDINAL=$(LONGITUDINAL) \
+	  -e B2D_TRAFFIC=$(TRAFFIC) -e B2D_TRAFFIC_GEOM=$(TRAFFIC_GEOM) \
 	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) -e CARLA_QUALITY=$(CARLA_QUALITY) -e PYTORCH_CUDA_ALLOC_CONF=$(B2D_ALLOC_CONF) -e B2D_BACKBONE_CHUNK=$(B2D_BACKBONE_CHUNK) \
 	  $(if $(MODEL_GPU),-e B2D_MODEL_GPU=$(MODEL_GPU)) $(if $(CARLA_GPU),-e B2D_CARLA_GPU=$(CARLA_GPU)) \
 	  $(call B2D_SVC,$(ALGO)) bash /workspace/tools/run_closedloop.sh $(ALGO) $(ROUTES)

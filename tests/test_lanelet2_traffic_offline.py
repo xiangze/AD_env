@@ -1,0 +1,165 @@
+"""closedloop/team_code/lanelet2_traffic.py on a real map without a CARLA server.
+
+Town01's Lanelet2 map is built from CARLA's OpenDRIVE into tmp_path; the leaderboard's
+CarlaDataProvider is replaced by a stand-in that serves the offline carla.Map, a hero transform and
+fake traffic-light actors. Needs carla (PythonAPI), /opt/carla/.../Town01.xodr and lanelet2:
+`make lanelet2-test` (b2dzoo image).
+"""
+import math
+import os
+import sys
+import types
+
+import numpy as np
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, ".."))
+for p in (os.path.join(REPO, "src"), os.path.join(REPO, "src", "tools_cosim"),
+          os.path.join(REPO, "closedloop", "team_code")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import carla  # noqa: E402
+
+import carla_lanelet2_map as builder  # noqa: E402
+from adenv.traffic import lanelet2_map as lm  # noqa: E402
+
+CARLA_ROOT = os.environ.get("CARLA_ROOT_OFFLINE", "/opt/carla")
+
+
+class _TL:
+    def __init__(self, sid, state, stop_locs=()):
+        self.sid, self.state, self._stops = sid, state, list(stop_locs)
+
+    def get_opendrive_id(self):
+        return self.sid
+
+    def get_stop_waypoints(self):
+        return [types.SimpleNamespace(transform=types.SimpleNamespace(location=l)) for l in self._stops]
+
+
+class _Actors(list):
+    def filter(self, pattern):
+        return [a for a in self if pattern == "traffic.traffic_light" and isinstance(a, _TL)]
+
+
+class _CDP:
+    cmap = None
+    hero_tf = None
+    actors = _Actors()
+
+    @staticmethod
+    def get_map():
+        return _CDP.cmap
+
+    @staticmethod
+    def get_world():
+        return types.SimpleNamespace(get_actors=lambda: _CDP.actors)
+
+    @staticmethod
+    def get_hero_actor():
+        return types.SimpleNamespace(get_transform=lambda: _CDP.hero_tf)
+
+
+@pytest.fixture(scope="module")
+def town01(tmp_path_factory):
+    out = str(tmp_path_factory.mktemp("maps"))
+    builder.build_town("Town01", CARLA_ROOT, out, step=2.0, dedup=5.0)
+    with open(builder.find_xodr(CARLA_ROOT, "Town01")) as f:
+        cmap = carla.Map("Town01", f.read())
+    _, index = lm.load_map(os.path.join(out, "Town01.osm"), os.path.join(out, "Town01.json"))
+    mod = types.ModuleType("srunner.scenariomanager.carla_data_provider")
+    mod.CarlaDataProvider = _CDP
+    sys.modules.setdefault("srunner", types.ModuleType("srunner"))
+    sys.modules.setdefault("srunner.scenariomanager", types.ModuleType("srunner.scenariomanager"))
+    sys.modules["srunner.scenariomanager.carla_data_provider"] = mod
+    _CDP.cmap = cmap
+    return out, cmap, index
+
+
+def _approach(index, cmap, back=12.0):
+    """A light whose lane is straight for `back` m before the line:
+    (signal id, line, ego position, forward unit vector, lanelet of the line)."""
+    for sg in index["signals"]:
+        if sg["kind"] != "TRAFFIC_LIGHT":
+            continue
+        line = np.array(sg["stop_line"])
+        d = line[1] - line[0]
+        fwd = np.array([-d[1], d[0]]) / np.linalg.norm(d)
+        ego = line.mean(axis=0) - back * fwd
+        loc = carla.Location(x=float(ego[0]), y=float(-ego[1]), z=0.0)
+        wp = cmap.get_waypoint(loc)
+        if wp is None or wp.is_junction:
+            continue
+        lane_fwd = wp.transform.get_forward_vector()
+        if np.dot([lane_fwd.x, -lane_fwd.y], fwd) > 0.99 and wp.transform.location.distance(loc) < 0.5:
+            return sg["signal_id"], line, ego, fwd, sg["lanelet"]
+    raise AssertionError("no straight approach to a light in Town01")
+
+
+def _set_ego(ego, fwd):
+    yaw_deg = -math.degrees(math.atan2(fwd[1], fwd[0]))      # map frame -> CARLA yaw
+    _CDP.hero_tf = carla.Transform(carla.Location(x=float(ego[0]), y=float(-ego[1]), z=0.0),
+                                   carla.Rotation(yaw=yaw_deg))
+
+
+def _plan(v=8.0):
+    return np.column_stack([np.zeros(6), v * 0.5 * np.arange(1, 7)])   # B2D frame, 24 m straight
+
+
+def test_red_stops_green_goes(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _set_ego(ego, fwd)
+    tl = _TL(sid, carla.TrafficLightState.Red)
+    _CDP.actors = _Actors([tl])
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False)
+    out, info = tr.constrain(_plan(), 8.0, 0.5)
+    assert info["constrained"] and info["stop_kind"] == "TRAFFIC_LIGHT"
+    assert info["s_stop"] == pytest.approx(12.0 - 3.5, abs=0.3)          # line 12 m ahead, 3.5 m margin
+    assert out[:, 1].max() <= info["s_stop"] + 1e-6
+    tl.state = carla.TrafficLightState.Green
+    out, info = tr.constrain(_plan(), 8.0, 0.5)
+    assert not info["constrained"] and np.allclose(out, _plan())
+    assert tr.stats()["counts"]["stop_tl"] == 1 and tr.stats()["town"] == "Town01"
+
+
+def test_actor_geometry_moves_the_line(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _set_ego(ego, fwd)
+    stop = line.mean(axis=0) + 2.0 * fwd                                 # the actor's line 2 m further
+    tl = _TL(sid, carla.TrafficLightState.Red, [carla.Location(x=float(stop[0]), y=float(-stop[1]), z=0.0)])
+    _CDP.actors = _Actors([tl])
+    tr = l2t.Lanelet2Traffic(maps, geom="actor", speed_limit=False)
+    _, info = tr.constrain(_plan(), 8.0, 0.5)
+    assert info["s_stop"] == pytest.approx(14.0 - 3.5, abs=0.3)
+    offset = tr.stats()["geom_offsets_m"]["TRAFFIC_LIGHT:%s:%d" % (sid, lid)]
+    assert offset == pytest.approx(2.0, abs=0.05)
+
+
+def test_speed_limit_from_lanelet2(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _set_ego(ego, fwd)
+    _CDP.actors = _Actors([_TL(sid, carla.TrafficLightState.Green)])
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=True)
+    out, info = tr.constrain(_plan(v=20.0), 20.0, 0.5)
+    assert info["v_max"] is not None and info["v_max"] < 20.0
+    step = np.linalg.norm(np.diff(np.vstack([[0, 0], out]), axis=0), axis=1)
+    assert np.all(step <= info["v_max"] * 0.5 + 1e-6)
+
+
+def test_off_the_map_is_unconstrained(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    _CDP.hero_tf = carla.Transform(carla.Location(x=1e5, y=1e5, z=0.0), carla.Rotation(yaw=0.0))
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2")
+    out, info = tr.constrain(_plan(), 8.0, 0.5)
+    # get_waypoint projects to the nearest road, so far away it still finds a lane; either way the
+    # call must not fail and returns a plan of the same shape
+    assert out.shape == _plan().shape

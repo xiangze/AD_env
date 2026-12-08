@@ -7,6 +7,7 @@
 #             tests/test_collect_metrics.py（全系統の指標の集約。C1）
 #             tests/test_score_tracked.py（追従後の開ループ再採点の numpy 部分。C2）
 #             tests/test_traffic_rules.py / test_traffic_rollout.py（停止線・速度制限の制約。C4）
+#             tests/test_traffic_runtime.py / test_lanelet2_routes.py（閉ループ側の制約・ルート選び。lanelet2 不要。C4）
 #   - compose: compose/docker-compose.yml と compose/ の各ファイルの重ね合わせを .env.example で検証
 #             （compose ファイルは compose/ にあるので --project-directory . を付ける）
 #   - make -n: 主なターゲットの dry-run
@@ -37,7 +38,7 @@ jobs:
       - name: deps
         run: pip install "numpy<2" scipy pytest pyyaml
       - name: pytest
-        run: python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py tests/test_traffic_rules.py tests/test_traffic_rollout.py
+        run: python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py tests/test_traffic_rules.py tests/test_traffic_rollout.py tests/test_traffic_runtime.py tests/test_lanelet2_routes.py
 
   static:
     runs-on: ubuntu-22.04

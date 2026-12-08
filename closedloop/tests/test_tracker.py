@@ -240,3 +240,62 @@ def test_agent_mixin_save_images_passthrough(monkeypatch):
     ag.setup("x")
     ag.save({})
     assert ag.upstream_saved == 1
+
+
+# ---------------------------------------------------------------- traffic constraints (C4)
+class _FakeTraffic:
+    """Stands in for lanelet2_traffic.Lanelet2Traffic: stops the plan at s_stop (no CARLA)."""
+
+    def __init__(self, s_stop=None, fail=False):
+        self.s_stop, self.fail, self.calls = s_stop, fail, 0
+
+    def constrain(self, wp, speed, wp_dt):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("map not found")
+        if self.s_stop is None:
+            return wp, {"constrained": False}
+        out = wp.copy()
+        out[:, 1] = np.minimum(out[:, 1], self.s_stop)
+        out[:, 0] = np.where(wp[:, 1] > self.s_stop, np.interp(self.s_stop, wp[:, 1], wp[:, 0]), wp[:, 0])
+        return out, {"constrained": True, "s_stop": self.s_stop, "stop_kind": "TRAFFIC_LIGHT"}
+
+    def stats(self):
+        return {"counts": {"ticks": self.calls}}
+
+
+@pytest.mark.parametrize("controller", ["pid", "lqr"])
+def test_traffic_off_by_default_and_unconstrained_is_identical(controller, monkeypatch):
+    monkeypatch.delenv("B2D_TRAFFIC", raising=False)
+    assert tt.make_tracker_from_env().traffic is None
+    wp, target = arc_waypoints(6.0, 0.02), np.array([0.0, 20.0])
+    base = tt.TrajectoryTracker(controller=controller)
+    free = tt.TrajectoryTracker(controller=controller, traffic=_FakeTraffic(None))
+    for _ in range(5):
+        a = base.control_pid(wp, np.array(6.0), target)
+        b = free.control_pid(wp, np.array(6.0), target)
+        assert a[0] == pytest.approx(b[0]) and a[1] == pytest.approx(b[1]) and bool(a[2]) == bool(b[2])
+    assert free.stats()["traffic"]["counts"]["ticks"] == 5
+
+
+@pytest.mark.parametrize("controller", ["pid", "lqr"])
+def test_traffic_stop_brakes_but_keeps_steering(controller):
+    wp, target = arc_waypoints(6.0, 0.02), np.array([0.0, 20.0])
+    base = tt.TrajectoryTracker(controller=controller)
+    stop = tt.TrajectoryTracker(controller=controller, traffic=_FakeTraffic(s_stop=0.0))
+    for _ in range(3):
+        sb, tb, bb, _ = base.control_pid(wp, np.array(6.0), target)
+        ss, ts, bs, meta = stop.control_pid(wp, np.array(6.0), target)
+    assert ss == pytest.approx(sb)                       # steering from the original plan
+    assert bs and ts == 0.0 and not bb                   # brake only with the stop
+    assert meta["traffic"]["constrained"] and meta["traffic"]["stop_kind"] == "TRAFFIC_LIGHT"
+
+
+def test_traffic_error_drives_unconstrained_and_is_counted():
+    wp, target = arc_waypoints(6.0, 0.0), np.array([0.0, 20.0])
+    base = tt.TrajectoryTracker(controller="pid")
+    bad = tt.TrajectoryTracker(controller="pid", traffic=_FakeTraffic(fail=True))
+    a = base.control_pid(wp, np.array(6.0), target)
+    b = bad.control_pid(wp, np.array(6.0), target)
+    assert a[1] == pytest.approx(b[1]) and bool(a[2]) == bool(b[2])
+    assert "traffic_error" in b[3] and bad.stats()["traffic"]["tracker_errors"] == 1

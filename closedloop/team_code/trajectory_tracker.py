@@ -37,6 +37,13 @@ Statistics (C3): every tracker counts its ticks by mode and times each primary s
 per route to <save>/tracker_stats.json and summarize_closedloop.py aggregates solve_ms p50/p99 and
 the fallback rates, so an acados run that mostly ran on its fallback is visible as such.
 
+Traffic constraints (C4, B2D_TRAFFIC=lanelet2, default off): before control, the plan is re-timed
+by lanelet2_traffic.Lanelet2Traffic (stop before the first active stop line / red light on the
+path, Lanelet2 speed limit). Steering is still computed from the original plan (re-timing shortens
+the plan and the PID steers at its first points); throttle and brake come from a second PID
+(`pid_long`) that sees the constrained plan, for every controller and both longitudinal modes.
+stats()["traffic"] carries the provider's counters.
+
 Settings come from environment variables (see make_tracker_from_env), so the same agent file
 evaluates every controller.
 """
@@ -100,7 +107,7 @@ class TrajectoryTracker:
                  min_track_speed: float = 1.0, min_plan_length: float = 1.0,
                  steer_rate_max: float = 1.0, model_lookahead_s: float = 0.5,
                  brake_accel: float = -1.0, max_throttle: float = 0.75,
-                 control_dt: float = 0.05):
+                 control_dt: float = 0.05, traffic=None):
         if controller not in CONTROLLERS:
             raise ValueError(f"B2D_CONTROLLER must be one of {CONTROLLERS}: {controller}")
         if longitudinal not in LONGITUDINAL:
@@ -121,6 +128,9 @@ class TrajectoryTracker:
         self.control_dt = control_dt                  # leaderboard runs at 20 Hz
 
         self.pid = PIDController()                    # baseline + fallback + default longitudinal
+        self.traffic = traffic                        # Lanelet2Traffic or None (C4)
+        self.pid_long = PIDController() if traffic is not None else None
+        self.traffic_errors = 0
         self._speed_pid = PID(K_P=5.0, K_I=0.5, K_D=1.0, n=40)   # for longitudinal=model only
         self._prev_steer = 0.0
         self._backend = self._make_backend()
@@ -134,7 +144,7 @@ class TrajectoryTracker:
         t = np.asarray(self.solve_ms, dtype=np.float64)
         tracked = self.counts["ticks"] - self.counts["lowspeed"]
         pct = (lambda q: float(np.percentile(t, q))) if t.size else (lambda q: None)
-        return {
+        out = {
             "controller": self.controller,
             "counts": dict(self.counts),
             "fallback_rate": (self.counts["fallback_lqr"] + self.counts["fallback_pid"]) / tracked if tracked else None,
@@ -142,6 +152,9 @@ class TrajectoryTracker:
             "solve_ms_max": float(t.max()) if t.size else None,
             "solve_ms": [round(x, 4) for x in self.solve_ms],
         }
+        if self.traffic is not None:
+            out["traffic"] = dict(self.traffic.stats(), tracker_errors=self.traffic_errors)
+        return out
 
     # ------------------------------------------------------------------ backends
     def _make_lqr(self):
@@ -194,10 +207,29 @@ class TrajectoryTracker:
         return float(cmd.accel), float(cmd.steer_angle), {"status": 0, "solve_ms": float(st.solve_time_ms)}
 
     # ------------------------------------------------------------------ main API
+    def _traffic_longitudinal(self, waypoints, speed, target, meta):
+        """(throttle, brake) from pid_long on the constrained plan, or None when traffic is off."""
+        if self.traffic is None:
+            return None
+        wp = np.asarray(waypoints, dtype=np.float64).reshape(-1, 2)
+        try:
+            wp_c, tinfo = self.traffic.constrain(wp, float(np.asarray(speed, dtype=np.float64)), self.wp_dt)
+        except Exception as e:  # noqa: BLE001  — the map side failed: drive unconstrained, count it
+            self.traffic_errors += 1
+            meta["traffic_error"] = f"{type(e).__name__}: {e}"[:200]
+            wp_c, tinfo = wp, {"constrained": False}
+        with np.errstate(divide="ignore", invalid="ignore"):   # a full stop makes desired_speed 0
+            _, thr, brk, _ = self.pid_long.control_pid(wp_c, speed, target)
+        meta["traffic"] = {k: tinfo.get(k) for k in ("constrained", "s_stop", "stop_kind", "v_max", "lanelet")}
+        return float(thr), bool(brk)
+
     def control_pid(self, waypoints, speed, target):
         steer_pid, thr_pid, brk_pid, meta = self.pid.control_pid(waypoints, speed, target)
         meta["controller"] = self.controller
         meta["longitudinal"] = self.longitudinal
+        tl = self._traffic_longitudinal(waypoints, speed, target, meta)
+        if tl is not None:
+            thr_pid, brk_pid = tl                     # the constrained plan drives the speed
         if self.controller == "pid":
             return steer_pid, thr_pid, brk_pid, meta
 
@@ -247,7 +279,7 @@ class TrajectoryTracker:
             steer = float(np.clip(steer, self._prev_steer - ds, self._prev_steer + ds))
         self._prev_steer = steer
 
-        if self.longitudinal == "pid":
+        if self.longitudinal == "pid" or tl is not None:
             throttle, brake = thr_pid, brk_pid
         else:
             v_des = max(0.0, v + accel * self.model_lookahead_s)
@@ -278,7 +310,12 @@ class TrajectoryTracker:
 def make_tracker_from_env() -> TrajectoryTracker:
     """Build a tracker from B2D_* environment variables (set by run_closedloop.sh / compose)."""
     env = os.environ.get
+    traffic = None
+    if env("B2D_TRAFFIC", "off") not in ("", "off", "0"):
+        from lanelet2_traffic import make_traffic_from_env   # needs carla + lanelet2
+        traffic = make_traffic_from_env()
     return TrajectoryTracker(
+        traffic=traffic,
         controller=env("B2D_CONTROLLER", "pid"),
         longitudinal=env("B2D_LONGITUDINAL", "pid"),
         wheelbase=float(env("B2D_WHEELBASE", "1.327")),

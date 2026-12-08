@@ -62,6 +62,7 @@ compose ファイルは `compose/` にある。直接使うときはリポジト
 | [docs/reference_diff.md](docs/reference_diff.md) | 参照軌道生成の決定事項と、共通化前の 4 実装の違い |
 | [docs/baseline.md](docs/baseline.md) | 評価の基準値（開ループ、追従制御）と、replay / rollout の説明 |
 | [docs/results_summary.md](docs/results_summary.md) | これまでの評価結果のまとめ（開ループ・追従・CARLA 閉ループ・停止線） |
+| [docs/c4_traffic_rules.md](docs/c4_traffic_rules.md) | 交通規則（停止線・信号・速度制限）: ライブラリの比較、Lanelet2 の地図の作り方、ルート一覧、閉ループでの使い方 |
 | [docs/metrics.md](docs/metrics.md) | 全系統の指標の表（`make collect-metrics` → `docs/metrics_table.csv`）の指標名と定義 |
 | [runs/README.md](runs/README.md) | 評価結果（runs/）の置き方と比較の約束 |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [TODO.md](TODO.md) | エージェント（Claude Code / Codex）向けの作業指示と作業リスト |
@@ -70,7 +71,7 @@ compose ファイルは `compose/` にある。直接使うときはリポジト
 ## テスト
 
 ```bash
-python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py tests/test_traffic_rules.py tests/test_traffic_rollout.py
+python -m pytest -q scripts/tests closedloop/tests tests/test_golden_plan_to_reference.py tests/test_plan_npz.py tests/test_make_help.py tests/test_collect_metrics.py tests/test_score_tracked.py tests/test_traffic_rules.py tests/test_traffic_rollout.py tests/test_traffic_runtime.py tests/test_lanelet2_routes.py
 make check                     # Makefile.runs の check（runs/ 契約・video_eval）
 ```
 
