@@ -387,4 +387,4 @@
 - ルート（`make lanelet2-routes`）: 220 ルートで lanelet の切れ目 0・引けない点 0。信号を越える 58、停止標識を越える 30。選んだ 10 本は `closedloop/routes/stopline10.txt`
 - テスト: `make lanelet2-test` 66 件通過（地図・ルート・実行時・Town01 の実地図での provider・追従器）
 - 閉ループの比較（`TRAFFIC=off` / `lanelet2`）はまだ（GPU の実行は人間の了承待ち）
-- 詳細: docs/c4_traffic_rules.md の「閉ループは Lanelet2 で」。commit: agent/C4-traffic-constraints のこのあとのコミット
+- 詳細: docs/c4_traffic_rules.md の「閉ループは Lanelet2 で」。commit: 1a29620（agent/C4-traffic-constraints）
