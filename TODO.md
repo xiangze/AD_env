@@ -93,6 +93,7 @@
   - 2026-12-08 人間の指示で、閉ループのルート一覧と交通規則は Lanelet2 で（docs/c4_traffic_rules.md の「閉ループは Lanelet2 で」）。Lanelet2 は submodule にせず `external/lock.json` に固定（タグ 1.2.3、コミット ae39c8d673264afac2339c4f0252df53a7ba82dd、cp38 wheel の sha256 も記録）、`make lanelet2-fetch`。CARLA の OpenDRIVE から全 12 町の Lanelet2 地図（`make lanelet2-maps`、サーバ・GPU 不要）、Bench2Drive-220 の解析とルート一覧 `closedloop/routes/stopline10.txt`（停止標識 5・信号 5。`make lanelet2-routes`）、閉ループの provider `closedloop/team_code/lanelet2_traffic.py`（`B2D_TRAFFIC=lanelet2`、既定 off）、`make lanelet2-test`（66 件）
   - 次: 閉ループの比較（GPU、数時間）。`make b2d-eval ALGO=uniad_tiny CONTROLLER=<pid|lqr|acados> ROUTES=stopline10 TRAFFIC=<off|lanelet2>` の 6 run で、RunningStopTest / RunningRedLightTest の違反数と停止位置の誤差、`traffic.geom_offsets_m`（地図の線と actor の位置のずれ）を表にする。**実行前に人間の了承を得る**
   - 2026-12-08 人間の了承あり。実行中: `logs/agent/c4_stopline10.sh`（uniad_tiny × pid/lqr/acados × TRAFFIC off/lanelet2、stopline10、B2D_IMAGE=b2dzoo-acados:latest、TAG=uniad_tiny_<ctrl>_stopline10_<off|l2>_c4）開始 23:01
+  - 2026-12-08 23:02 中断（未実行）: コンテナを起動できない。ホストの NVIDIA ドライバが 580.178.04 → 580.196.07 に自動更新され、読み込まれているカーネルモジュール（580.178.04）と食い違っている（`Driver/library version mismatch`）。ホストの再起動が要る。再起動後に `logs/agent/c4_stopline10.sh` をそのまま流せばよい（worktree から動かすので `COMPOSE_PROJECT_NAME=adenv` で既存の b2d-zoo / b2d-hydranext を作り直す）
 
 - [ ] C5 BEVFormer の TensorRT 化
   - 前提: B1, C1
