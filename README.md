@@ -63,6 +63,7 @@ Most documents are in Japanese.
 | [docs/plan_npz_spec.md](docs/plan_npz_spec.md) | plan.npz (the plan hand-off file) specification |
 | [docs/reference_diff.md](docs/reference_diff.md) | Reference-generation decisions and how the four pre-merge implementations differed |
 | [docs/baseline.md](docs/baseline.md) | Evaluation baselines (open loop, tracking) and what replay / rollout mean |
+| [docs/results_summary.md](docs/results_summary.md) | One-page summary of all results so far (open loop, tracking, CARLA closed loop, stop lines) |
 | [docs/metrics.md](docs/metrics.md) | Metric names and definitions for the all-track table (`make collect-metrics` → `docs/metrics_table.csv`) |
 | [runs/README.md](runs/README.md) | Where evaluation results (runs/) go and how they are compared |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [TODO.md](TODO.md) | Instructions and the work list for coding agents (Claude Code / Codex) |

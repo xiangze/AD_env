@@ -212,3 +212,17 @@ def test_b2d_summary_tracker_stats(tmp_path):
     assert m["tracker_solve_ms_p99"] == 0.57 and m["tracker_fallback_rate"] == 0.001
     for k in m:
         cm.check_metric_name(k)
+
+
+def test_traffic_adapters(tmp_path):
+    part = {"violations": 2, "violations_feasible": 0, "stop_error_abs_mean_feasible": 0.3,
+            "stop_error_abs_max_feasible": 0.4}
+    p = tmp_path / "vad_traffic_lqr.json"
+    p.write_text(json.dumps({"summary": {"n_frames_with_stop": 5, "n_feasible": 3,
+                                         "raw": dict(part, violations=5, violations_feasible=3),
+                                         "constrained": part}}))
+    raw, con = cm.read_traffic_raw(str(p)), cm.read_traffic_constrained(str(p))
+    assert raw["stop_violations_feasible"] == 3 and con["stop_violations_feasible"] == 0
+    assert con["stop_scenes"] == 5 and con["stop_error_abs_mean_feasible"] == 0.3
+    for k in list(raw) + list(con):
+        cm.check_metric_name(k)

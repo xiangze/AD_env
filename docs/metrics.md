@@ -11,7 +11,7 @@
 | 列 | 意味 |
 |---|---|
 | `record` | 元になった `docs/baseline.md` の記録（A2-rebase、B4 など） |
-| `track` | 系統: `open_loop` / `open_loop_tracked`（C2: 追従後の軌跡で開ループ指標を採点し直したもの）/ `tracking_replay` / `tracking_rollout` / `navsim` / `closed_loop` |
+| `track` | 系統: `open_loop` / `open_loop_tracked`（C2: 追従後の軌跡で開ループ指標を採点し直したもの）/ `tracking_replay` / `tracking_rollout` / `navsim` / `closed_loop` / `stop_offline_raw`・`stop_offline_constrained`（C4: 停止線の制約なし・あり）|
 | `planner` | プランナ（uniad、vad、uniad_tiny、sparsedrivev2 など） |
 | `controller` | 制御器（lqr、acados、pid。開ループは `none`） |
 | `data` | データ（nuscenes-mini-val、bench2drive-dev10 など。CARLA の画質を変えたときは名前に入れる） |
@@ -93,3 +93,15 @@ replay と rollout の違いは `docs/baseline.md` の「replay と rollout の�
 
 - CARLA の画質（`CARLA_QUALITY=Low`）を変えた結果は、`data` を `bench2drive-dev10-low` のように分ける。
   学習データ（Epic）と画像が違うので、Epic の結果や公表値とは比べない。
+
+## 停止線の制約（C4、オフライン）
+
+`traffic_rollout.py` の結果（track `stop_offline_raw` = 制約なし、`stop_offline_constrained` = 制約あり）。
+計画が停止標識・信号（nuScenes に色が無いので全部赤とみなす）の停止領域に入るフレームが対象。
+
+| 指標 | 定義 |
+|---|---|
+| `stop_scenes` | 対象のフレーム数 |
+| `stop_scenes_feasible` | そのうち、現在速度から追従器の最大減速（4 m/s²）で停止点までに止まれるフレーム数（v0²/(2·4) ≤ s_stop） |
+| `stop_violations` / `stop_violations_feasible` | 追従器で走った経路が計画の 3 秒以内に停止領域に入ったフレーム数（全部 / 止まれるフレームだけ） |
+| `stop_error_abs_mean_feasible` / `stop_error_abs_max_feasible` | 止まれるフレームでの、走り終えた位置（経路に沿った距離）と停止点（停止領域の手前 1 m）の差の絶対値の平均 / 最大 [m] |

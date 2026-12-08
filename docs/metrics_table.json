@@ -2529,6 +2529,246 @@
    "commit": "f08dc7c",
    "metric": "vram_peak_mib",
    "value": 11855
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes",
+   "value": 5
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes_feasible",
+   "value": 3
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations",
+   "value": 5
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations_feasible",
+   "value": 3
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_mean_feasible",
+   "value": 10.48889804044298
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_max_feasible",
+   "value": 13.078364992833592
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes",
+   "value": 5
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes_feasible",
+   "value": 3
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations",
+   "value": 2
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations_feasible",
+   "value": 0
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_mean_feasible",
+   "value": 0.3351167559057959
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_max_feasible",
+   "value": 0.4220892754034864
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes",
+   "value": 5
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes_feasible",
+   "value": 3
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations",
+   "value": 5
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations_feasible",
+   "value": 3
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_mean_feasible",
+   "value": 10.4906530291502
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_max_feasible",
+   "value": 13.080222540749563
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes",
+   "value": 5
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_scenes_feasible",
+   "value": 3
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations",
+   "value": 2
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_violations_feasible",
+   "value": 0
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_mean_feasible",
+   "value": 0.23455890711971192
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "metric": "stop_error_abs_max_feasible",
+   "value": 0.6408806635824789
   }
  ]
 }

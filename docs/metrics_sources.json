@@ -213,6 +213,46 @@
    "values": {
     "vram_peak_mib": 11855
    }
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "adapter": "traffic_raw",
+   "path": "/mnt/data/cosim/plans/vad_traffic_lqr.json"
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "lqr",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "adapter": "traffic_constrained",
+   "path": "/mnt/data/cosim/plans/vad_traffic_lqr.json"
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_raw",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "adapter": "traffic_raw",
+   "path": "/mnt/data/cosim/plans/vad_traffic_acados.json"
+  },
+  {
+   "record": "C4",
+   "track": "stop_offline_constrained",
+   "planner": "vad",
+   "controller": "acados",
+   "data": "nuscenes-mini-val",
+   "commit": "dd2f738",
+   "adapter": "traffic_constrained",
+   "path": "/mnt/data/cosim/plans/vad_traffic_acados.json"
   }
  ]
 }

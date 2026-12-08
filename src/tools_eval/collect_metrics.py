@@ -53,6 +53,9 @@ METRIC_PATTERNS = [
     # 閉ループの追従器の統計（C3。summary.json の tracker）
     r"tracker_solve_ms_p50", r"tracker_solve_ms_p99", r"tracker_solve_ms_max",
     r"tracker_fallback_rate", r"tracker_fallback_lqr_rate", r"tracker_lowspeed_rate",
+    # 停止線の制約（C4。traffic_rollout.py）
+    r"stop_scenes", r"stop_scenes_feasible", r"stop_violations", r"stop_violations_feasible",
+    r"stop_error_abs_mean_feasible", r"stop_error_abs_max_feasible",
 ]
 _METRIC_RE = re.compile("^(?:" + "|".join(METRIC_PATTERNS) + ")$")
 
@@ -211,6 +214,25 @@ def read_score_tracked_tracked(path: str) -> Dict[str, float]:
     return _read_score_tracked(path, "tracked")
 
 
+def _read_traffic(path: str, part: str) -> Dict[str, float]:
+    s = json.load(open(path))["summary"]
+    p = s[part]
+    return {"stop_scenes": s["n_frames_with_stop"], "stop_scenes_feasible": s["n_feasible"],
+            "stop_violations": p["violations"], "stop_violations_feasible": p["violations_feasible"],
+            "stop_error_abs_mean_feasible": p["stop_error_abs_mean_feasible"],
+            "stop_error_abs_max_feasible": p["stop_error_abs_max_feasible"]}
+
+
+def read_traffic_raw(path: str) -> Dict[str, float]:
+    """traffic_rollout.py の JSON のうち、制約なしで追従した結果。"""
+    return _read_traffic(path, "raw")
+
+
+def read_traffic_constrained(path: str) -> Dict[str, float]:
+    """traffic_rollout.py の JSON のうち、停止線の制約ありで追従した結果。"""
+    return _read_traffic(path, "constrained")
+
+
 ADAPTERS: Dict[str, Callable[[str], Dict[str, float]]] = {
     "uniad_openloop_log": read_uniad_openloop_log,
     "vad_openloop_log": read_vad_openloop_log,
@@ -221,6 +243,8 @@ ADAPTERS: Dict[str, Callable[[str], Dict[str, float]]] = {
     "runs_metrics": read_runs_metrics,
     "score_tracked_plan": read_score_tracked_plan,
     "score_tracked_tracked": read_score_tracked_tracked,
+    "traffic_raw": read_traffic_raw,
+    "traffic_constrained": read_traffic_constrained,
 }
 
 
@@ -236,7 +260,7 @@ def _number(v):
 
 
 def collect(sources: List[dict], base_dir: str = ".", allow_missing: bool = False) -> List[dict]:
-    """sources の各項目を読んで縦長の行にする。(record, planner, controller, data, metric) の重複は ValueError。"""
+    """sources の各項目を読んで縦長の行にする。(record, track, planner, controller, data, metric) の重複は ValueError。"""
     rows: List[dict] = []
     seen = set()
     for i, src in enumerate(sources):
@@ -263,7 +287,7 @@ def collect(sources: List[dict], base_dir: str = ".", allow_missing: bool = Fals
             if only is not None and name not in only:
                 continue
             check_metric_name(name)
-            key = (src["record"], src["planner"], src["controller"], src["data"], name)
+            key = (src["record"], src["track"], src["planner"], src["controller"], src["data"], name)
             if key in seen:
                 raise ValueError(f"duplicate metric {key}")
             seen.add(key)

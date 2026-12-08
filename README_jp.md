@@ -61,6 +61,7 @@ compose ファイルは `compose/` にある。直接使うときはリポジト
 | [docs/plan_npz_spec.md](docs/plan_npz_spec.md) | plan.npz（計画の受け渡しファイル）の仕様 |
 | [docs/reference_diff.md](docs/reference_diff.md) | 参照軌道生成の決定事項と、共通化前の 4 実装の違い |
 | [docs/baseline.md](docs/baseline.md) | 評価の基準値（開ループ、追従制御）と、replay / rollout の説明 |
+| [docs/results_summary.md](docs/results_summary.md) | これまでの評価結果のまとめ（開ループ・追従・CARLA 閉ループ・停止線） |
 | [docs/metrics.md](docs/metrics.md) | 全系統の指標の表（`make collect-metrics` → `docs/metrics_table.csv`）の指標名と定義 |
 | [runs/README.md](runs/README.md) | 評価結果（runs/）の置き方と比較の約束 |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [TODO.md](TODO.md) | エージェント（Claude Code / Codex）向けの作業指示と作業リスト |
