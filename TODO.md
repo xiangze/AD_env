@@ -68,17 +68,26 @@
   - 2026-12-03 trajectory_tracker.py: acados が解けないティックは同じ参照を LQR で解く（tracker_mode=lqr_fallback）、LQR も駄目なら PID。ティックの内訳（追従・低速 PID・LQR fallback・PID fallback）と、主の追従器の解く時間（perf_counter、ms）を数え、agent が各ルートの save/<route>/tracker_stats.json に書く。summarize_closedloop.py が summary.json の tracker に集計（fallback 率、solve_ms p50/p99/max）、compare_closedloop.py の表にも出す。コンテナ内の単体確認: 200 ティック全部 acados で解けて p50 0.34 ms / p99 0.57 ms
   - 2026-12-03 完了: dev10 で pid DS 48.82 / lqr 20.47（A6 は 23.86）/ acados 17.32、SR はどれも 0 %。solve p50 / p99: lqr 1.03 / 1.39 ms、acados 0.60 / 0.83 ms（50 ms に十分収まる）。fallback 0 %。追従器が操舵したのはティックの 15〜25 %。詳細は docs/baseline.md の C3
   - 途中で acados の run の評価器が 1 回 segfault（再現せず）。その際 run_closedloop.sh が `| tee` のせいで再起動しなかったのを直した
-  - 質問（新しい項目にするか）: 追従器（lqr・acados）が pid より DS で 25〜30 低い原因の切り分け（低速しきい値・PID との切り替え・参照の作り方）。C3 の完了条件の範囲外
+  - 2026-12-08 人間の判断で、追従器が pid より悪い原因の切り分けを C3a として別項目にした
   - 前提: A6, B4
   - 内容: `B2D_CONTROLLER=acados` を検証・調整する（横方向は MPC、縦方向は既定どおり PID）。solve 失敗時は LQR に切り替える fallback と、その回数のログ
   - 完了条件: dev10 で pid / lqr / acados の 3 通りの DS・SR・solve 時間（p50/p99）を記録。20 Hz（50 ms）の制御周期に p99 が収まる
   - 懸念: solve 時間が周期を超える。fallback が多発すると acados の評価になっていない（fallback 率も記録する）
+
+- [ ] C3a 追従器（lqr・acados）が pid より悪い原因の切り分け
+  - 前提: C3
+  - 背景: dev10（uniad_tiny）で DS は pid 48.82、lqr 20.47〜23.86、acados 17.32。解く時間・失敗は原因ではない（p99 < 1.4 ms、fallback 0 %）。追従器が操舵したのはティックの 15〜25 % だけで、残りは 1 m/s 未満か短い計画で PID（docs/baseline.md の C3）
+  - 内容: 仮説ごとに 1 つだけ変えた run で切り分ける。(1) 低速しきい値 `B2D_MIN_TRACK_SPEED`（例 0.5 / 1 / 3 m/s）、(2) PID ⇄ 追従器の切り替え（切り替え時の操舵の連続性。`steer_rate_max` の効き方を含む）、(3) 参照の作り方（B4 の決定: v[0] を現在速度で上書き、停止中は向きを保つ）、(4) 車両モデルの値（wheelbase 1.327 m、steer_gain）。あわせて、衝突・停止の直前のティックの tracker_mode と操舵をログから集計し、どの切り替えの近くで起きているかを見る
+  - 完了条件: 仮説ごとの DS・衝突・停止の表と、効いた要因の結論を docs/baseline.md に記録。pid との差の主な原因が説明できる
+  - 懸念: dev10 1 本が約 6 時間、同じ設定でも DS が ±3 程度揺れる（C3 の lqr 取り直し）。run の数は着手前に人間と決める（**run の計画を書いて止まる**）
 
 - [ ] C4 交通制約の注入
   - 前提: C3
   - 内容: Lanelet2 の地図 → behavior_velocity 相当の処理（停止線・信号・速度制限）→ NMPC の制約（速度上限・停止位置）。まずオフライン追従（`run_cosim.py`）で試し、次に閉ループへ
   - 完了条件: 停止線のあるシナリオで、制約あり・なしの停止位置誤差と違反回数を比較した表
   - 懸念: 範囲が大きい。CommonRoad の試作と二重管理にならないよう、どちらを正とするかを着手前に人間に確認する（**着手前に止まる**）
+  - 2026-12-08 着手前の調査を docs/c4_traffic_rules.md に書いた。推奨は「CARLA の地図 API を正（閉ループの違反判定と同じ地図・actor）、nuScenes の stop_line でオフライン、地図の取り出しは差し替えられる provider にして Lanelet2 は後から足せる形」。「CommonRoad の試作」はリポジトリにも隣のフォルダにも見当たらない
+  - 質問: 正にするライブラリ（A: CARLA 地図 API / B: Lanelet2 / C: CommonRoad）と、CommonRoad の試作の場所
 
 - [ ] C5 BEVFormer の TensorRT 化
   - 前提: B1, C1
