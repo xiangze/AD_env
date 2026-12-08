@@ -92,6 +92,36 @@
   - 完了条件: 短い動画（数分）で一覧が出る。SLAM と 3DGS の誤差の見積もりを `docs/long_video_eval.md` に書く
   - 懸念: SLAM と 3DGS の誤差が、検出したい失敗より大きくなりうる。方式（SLAM の種類、3DGS の手法）は着手前に人間が決める（**着手前に止まる**）
 
+- [ ] C6-DF1 `failures.jsonl` スキーマ拡張（DriveFoundry 由来）
+  - 前提: C1（runs/ 契約が master に入っていること）
+  - 内容: 既存フィールドを維持したまま、オプションフィールド `scene_factors`・`outcome_eval`・`counterfactual_note` を追加する
+    ```jsonc
+    // 追加フィールド（省略可、後方互換）
+    "scene_factors": {"traffic_density": "high", "curvature_rad_m": 0.08, "weather": "clear"},
+    "outcome_eval":  {"collision": false, "off_road": false, "pdms": 0.61},
+    "counterfactual_note": ""   // 人間 or VLM が後で埋める
+    ```
+  - 手順: `tools/runs/runlib.py` の `write_failure()` にオプション引数を追加 → `smoke` テストのフィクスチャを更新して L0 CI（`make check`）が通ることを確認
+  - 完了条件: `make check` が通る。既存の `failures.jsonl` を読む `compare` / `report` が壊れない
+  - なぜ今か: C6 の失敗候補に因果的な文脈を付けておくと C7・C8 の教師信号になる。F4（報酬差し替え）の前に済ませると蒸留の質が上がる
+
+- [ ] C6-DF2 `report` コマンドに VLM アノテーション呼び出しを追加（DriveFoundry 由来）
+  - 前提: C6-DF1
+  - 内容: `--annotate-with-vlm` フラグを追加。`reliable=true` の失敗候補を Qwen2.5-VL に渡し、`scene_factors.risk_reason`（1〜2 文）を生成して `failures.jsonl` に書き戻す
+    ```
+    python tools/runs/report.py runs/<id> --annotate-with-vlm
+    ```
+  - 手順: `tools/runs/report.py` にフラグとループを実装 → `make video-eval-demo` が通ることを確認 → nuScenes-mini の 1 シーンで試験実行
+  - 完了条件: nuScenes-mini の 1 失敗候補に `risk_reason` が付いた `failures.jsonl` が出力される
+  - 懸念: Qwen2.5-VL のコンテナ / API エンドポイントが必要。着手前に利用可能かを確認する
+
+- [ ] C6-DF3 失敗候補リストに「稀さスコア」を追加（DriveFoundry 由来）
+  - 前提: C6-DF1
+  - 内容: S7 ヒステリシス候補化の出力に `rarity_score`（float）を追加。CLIP または ResNet で前方フレームを埋め込み → MiniBatchKMeans → クラスタ中心距離をソフトマックスで正規化
+  - 手順: S7 出力に `rarity_score` フィールドを追加 → `compare` / `report` のソート基準にオプション `--sort-by rarity` を追加 → `make video-eval-demo` が通ることを確認
+  - 完了条件: `make video-eval-demo` が通り、`failures.jsonl` に `rarity_score` フィールドが出る
+  - なぜ: CARLA / WorldEngine での再シミュレーション対象の優先度付けに使える（WorldEngine のレアケース抽出と同じ思想）
+
 - [ ] C7 WorldEngine の RL 後学習
   - 前提: RL で fine-tune した重みの公開（外部要因）
   - 内容: AlgEngine の経路で後学習と評価
