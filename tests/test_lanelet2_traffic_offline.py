@@ -191,3 +191,66 @@ def test_lines_at_the_start_are_ignored(town01):
     tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, start_ignore=0.0)
     _, info = tr.constrain(_plan(), 0.0, 0.5)
     assert info["stop_kind"] == "TRAFFIC_LIGHT"
+
+
+def _as_stop_sign(tr):
+    """Town01 has no stop signs: relabel its lights as stop signs (geometry is the same)."""
+    orig = tr._stop_lines
+
+    def lines(lid):
+        return [("STOP_SIGN", sid, line) for _, sid, line in orig(lid)]
+    tr._stop_lines = lines
+
+
+def test_stop_sign_at_the_start_is_deferred_until_the_ego_has_moved(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, stop_near=3.5)
+    tr._ensure_town()
+    _as_stop_sign(tr)
+    mid = line.mean(axis=0)
+    _set_ego(mid - 6.0 * fwd, fwd)                     # spawned 6 m before the sign
+    for _ in range(20):                                # standing at the spawn point does not count
+        _, info = tr.constrain(_plan(), 0.0, 0.5)
+        assert not info["constrained"]
+    assert tr.stats()["start_deferred"] == ["STOP_SIGN:%s" % sid] and tr.stats()["start_ignored"] == []
+    _set_ego(mid - 3.0 * fwd, fwd)                     # moved 3 m: the sign applies again
+    _, info = tr.constrain(_plan(), 2.0, 0.5)
+    assert info["stop_kind"] == "STOP_SIGN"
+    for _ in range(10):                                # stops 3 m before it for 0.5 s: released
+        _, info = tr.constrain(_plan(), 0.0, 0.5)
+    _, info = tr.constrain(_plan(), 0.0, 0.5)
+    assert not info["constrained"]
+
+
+def test_stop_sign_latch_counts_only_close_to_the_sign(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    mid = line.mean(axis=0)
+    for near, released in ((3.5, False), (6.0, True)):
+        tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, stop_near=near)
+        tr._ensure_town()
+        _as_stop_sign(tr)
+        _set_ego(ego, fwd)                             # spawned 12 m before: not a start line
+        tr.constrain(_plan(), 8.0, 0.5)
+        _set_ego(mid - 5.0 * fwd, fwd)                 # stands still 5 m before the sign
+        for _ in range(11):
+            _, info = tr.constrain(_plan(), 0.0, 0.5)
+        assert (not info["constrained"]) == released, near
+
+
+def test_light_at_the_start_is_still_ignored_with_the_defer(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([_TL(sid, carla.TrafficLightState.Red)])
+    _set_ego(line.mean(axis=0) - 6.0 * fwd, fwd)
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False)
+    tr.constrain(_plan(), 0.0, 0.5)
+    _set_ego(line.mean(axis=0) - 3.0 * fwd, fwd)       # moved 3 m: the light stays ignored
+    _, info = tr.constrain(_plan(), 2.0, 0.5)
+    assert not info["constrained"] and tr.stats()["start_deferred"] == []

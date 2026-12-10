@@ -24,11 +24,19 @@ Where each piece comes from
   (RunningRedLightTest's line) and a stop sign's trigger-volume centre (RunningStopTest). The shift
   per signal is recorded in stats()["geom_offsets_m"], so the map's error is visible either way.
 
-Lines at the start (B2D_TRAFFIC_START_IGNORE, m, default 10; 0 = off): stop lines closer than this
-to the ego on the first tick of the route are ignored for the whole route. Bench2Drive spawns some
-routes right before a light or stop sign; the unconstrained runs drove off there without an
-infraction, while stopping the ego at the start left uniad_tiny's plan at standstill for good
-(stopline10, 2026-12-10: routes 2416, 25968, 25975). Recorded in stats()["start_ignored"].
+Lines at the start (B2D_TRAFFIC_START_IGNORE, m, default 10; 0 = off): Bench2Drive spawns some
+routes right before a light or stop sign, and stopping the ego there before it has moved left
+uniad_tiny's plan at standstill for good (stopline10, 2026-12-10: routes 2416, 25968, 25975).
+- traffic lights closer than this on the first tick are ignored for the whole route (the
+  unconstrained runs drove through them without a red-light infraction);
+- stop signs closer than this are deferred until the ego has moved B2D_TRAFFIC_START_DEFER m
+  (default 2) from the spawn point, then handled like any stop sign. RunningStopTest still wants
+  a stop within 4 m of the sign there (2416, 3904, 3905 were infractions when ignored, 2026-12-11).
+Recorded in stats()["start_ignored"] / ["start_deferred"].
+
+Stop-sign latch radius (B2D_TRAFFIC_STOP_NEAR, m from the sign's line): standing still counts as
+the stop only this close; default 3.5 with "actor" geometry (inside RunningStopTest's 4 m around the
+trigger centre, so standing at the spawn point 6 m away no longer counts), 6.0 with "lanelet2".
 
 Margins (B2D_TRAFFIC_MARGIN_TL / _STOP, m before the line, measured from the ego's reference
 point): 3.5 for lights (front bumper ~1 m before the line), 2.0 for stop signs with "actor"
@@ -64,7 +72,8 @@ class Lanelet2Traffic:
     def __init__(self, maps_dir: str, geom: str = "actor", a_brake: float = 3.0,
                  margin_tl: float = 3.5, margin_stop: Optional[float] = None,
                  speed_limit: bool = True, lookahead: float = 60.0, control_dt: float = 0.05,
-                 start_ignore: float = 10.0):
+                 start_ignore: float = 10.0, start_defer: float = 2.0,
+                 stop_near: Optional[float] = None):
         if geom not in ("actor", "lanelet2"):
             raise ValueError(f"B2D_TRAFFIC_GEOM must be actor or lanelet2: {geom}")
         self.maps_dir = maps_dir
@@ -78,12 +87,17 @@ class Lanelet2Traffic:
         self._town = None
         self.counts = {"ticks": 0, "no_lanelet": 0, "constrained": 0, "stop_active": 0,
                        "stop_tl": 0, "stop_sign": 0, "speed_capped": 0, "tl_no_actor": 0,
-                       "errors": 0, "start_ignored": 0}
+                       "errors": 0, "start_ignored": 0, "start_deferred": 0}
         self.geom_offsets: Dict[str, float] = {}
         self.cleared_stops: List[str] = []
         self.load_s = None
         self.start_ignore = start_ignore
-        self.start_ignored: Optional[set] = None      # (kind, signal id) set on the first tick
+        self.start_ignored: Optional[set] = None      # lights near the spawn point (first tick)
+        self.start_deferred: set = set()              # stop signs near the spawn point
+        self.start_deferred_done: List[str] = []      # ... once the ego has moved start_defer m
+        self.start_defer = start_defer
+        self._spawn_xy = None
+        self.stop_near = stop_near if stop_near is not None else (3.5 if geom == "actor" else 6.0)
 
     # ------------------------------------------------------------------ per town
     def _ensure_town(self):
@@ -114,7 +128,7 @@ class Lanelet2Traffic:
         self._lines: Dict[int, list] = {}
         self._refined: Dict[Tuple[str, str, int], np.ndarray] = {}
         self._follow: Dict[int, list] = {}
-        self.latch = StopSignLatch()
+        self.latch = StopSignLatch(near=self.stop_near)
         self._town = town
         print(f"[AD_env] Lanelet2Traffic: {base} map loaded in {self.load_s}s "
               f"({len(self.length)} lanelets, {len(self.tl)} light actors, "
@@ -206,11 +220,21 @@ class Lanelet2Traffic:
                 if k not in cands or x_mid < cands[k][0]:
                     cands[k] = (x_mid, line_ego)
         if self.start_ignored is None:                    # first tick on the map: lines at the start
-            self.start_ignored = {k for k, (x, _) in cands.items()
-                                  if self.start_ignore > 0 and x <= self.start_ignore}
+            near = {k for k, (x, _) in cands.items() if self.start_ignore > 0 and x <= self.start_ignore}
+            self.start_ignored = {k for k in near if k[0] == "TRAFFIC_LIGHT"}
+            self.start_deferred = near - self.start_ignored
             self.counts["start_ignored"] = len(self.start_ignored)
+            self.counts["start_deferred"] = len(self.start_deferred)
+            self._spawn_xy = ego_xy.copy()
         for k in self.start_ignored:
             cands.pop(k, None)
+        if self.start_deferred:
+            if float(np.linalg.norm(ego_xy - self._spawn_xy)) < self.start_defer:
+                for k in self.start_deferred:
+                    cands.pop(k, None)
+            else:
+                self.start_deferred_done = sorted("%s:%s" % k for k in self.start_deferred)
+                self.start_deferred = set()
 
         # stop signs closer than 8 m to each other form one stop (sign + stencil)
         signs = sorted(((v[0], k[1], v[1]) for k, v in cands.items() if k[0] == "STOP_SIGN"),
@@ -266,6 +290,8 @@ class Lanelet2Traffic:
                 "geom_offsets_m": dict(self.geom_offsets),
                 "start_ignore": self.start_ignore,
                 "start_ignored": sorted("%s:%s" % k for k in (self.start_ignored or ())),
+                "start_deferred": self.start_deferred_done + sorted("%s:%s" % k for k in self.start_deferred),
+                "stop_near": self.stop_near,
                 "lanelet2_commit": (self.index or {}).get("meta", {}).get("lanelet2_commit")
                 if self._town else None}
 
@@ -288,4 +314,6 @@ def make_traffic_from_env():
         speed_limit=env("B2D_TRAFFIC_SPEED", "1") == "1",
         lookahead=float(env("B2D_TRAFFIC_LOOKAHEAD", "60")),
         start_ignore=float(env("B2D_TRAFFIC_START_IGNORE", "10")),
+        start_defer=float(env("B2D_TRAFFIC_START_DEFER", "2")),
+        stop_near=float(env("B2D_TRAFFIC_STOP_NEAR")) if env("B2D_TRAFFIC_STOP_NEAR") else None,
     )
