@@ -386,5 +386,27 @@
 - 地図（`make lanelet2-maps`、b2dzoo イメージ、全 12 町 約 40 秒）: lanelet / 信号 / 停止標識 = Town01 124/72/0、Town03 411/112/18、Town04 463/121/9、Town05 482/200/34、Town07 276/42/42、Town10HD 168/58/7、Town11 2,355/1,373/0、Town12 7,810/3,109/1,723、Town13 9,275/3,036/3,461、Town15 890/72/14。車線キーの重複は各町 0〜1
 - ルート（`make lanelet2-routes`）: 220 ルートで lanelet の切れ目 0・引けない点 0。信号を越える 58、停止標識を越える 30。選んだ 10 本は `closedloop/routes/stopline10.txt`
 - テスト: `make lanelet2-test` 66 件通過（地図・ルート・実行時・Town01 の実地図での provider・追従器）
-- 閉ループの比較（`TRAFFIC=off` / `lanelet2`）はまだ（GPU の実行は人間の了承待ち）
+- 閉ループの比較は次の節
 - 詳細: docs/c4_traffic_rules.md の「閉ループは Lanelet2 で」。commit: 1a29620（agent/C4-traffic-constraints）
+
+## C4 閉ループの比較（uniad_tiny、stopline10、pid / lqr / acados × TRAFFIC off / lanelet2）— 2026-12-10
+- commit: 16ef312 のコード（agent/C4-traffic-constraints）。B2D_IMAGE=b2dzoo-acados:latest、CARLA Epic、TRAFFIC_GEOM=actor
+- コマンド: `logs/agent/c4_stopline10.sh`（`make b2d-eval ALGO=uniad_tiny CONTROLLER=<c> ROUTES=stopline10 TRAFFIC=<off|lanelet2> TAG=uniad_tiny_<c>_stopline10_<off|l2>_c4`）→ `make b2d-compare`。worktree から動かすので `COMPOSE_PROJECT_NAME=adenv`
+- 結果: /mnt/data/b2d_eval/uniad_tiny_*_stopline10_*_c4*/、比較 /mnt/data/b2d_eval/compare.md
+- acados × lanelet2 の 1 回目（`…_l2_c4`）は 5 本目で CARLA が segfault、立ち上げ直しで CUDA OOM になり 8/10 が Agent crashed。`…_l2_c4r2` で回し直した（下の表はこちら）
+
+| 制御 | TRAFFIC | DS | RC | 停止標識違反 | 赤信号違反 | 動けず打ち切り | 衝突（車・構造物・歩行者） |
+|---|---|---|---|---|---|---|---|
+| pid | off | **33.1** | **61.6** | 4 | 1 | 5 | 10 |
+| pid | lanelet2 | 11.3 | 42.2 | **1** | 2 | 8 | 13 |
+| lqr | off | 4.7 | 28.1 | 1 | 0 | 10 | 22 |
+| lqr | lanelet2 | 6.9 | 17.5 | 1 | 0 | 7 | 9 |
+| acados | off | 4.8 | 22.1 | 4 | 0 | 7 | 13 |
+| acados | lanelet2 | 1.7 | 14.0 | **1** | 1 | 8 | 22 |
+
+- 読み方: 停止標識違反は pid・acados で 4 → 1 に減ったが、どの制御でも完走率が下がり（pid 61.6 → 42.2）、DS も lqr 以外は下がった。**制約ありは全体として悪化**
+- 原因 1（出発地点の停止線）: 出発時点で停止の制約がかかるルートが 3〜4 本（25968 信号 0.7 m 先、25975 信号 0 m、3905 停止標識 5.7 m、lqr では 3904 も。2416 は 1 フレーム目に停止標識 4.4 m）。制約なしではそのまま発進していて Bench2Drive の違反にもならない場所
+- 原因 2（プランナが再発進しない）: 止められている間に uniad_tiny 自身の計画の速度が 2〜3 フレームで 0 になり（25968 で desired_speed 4.3 → 0）、信号が青になっても停止の保持が解けても計画が止まったまま。制約なしでも 3144・3876 は出発地点から動かない（同じ癖）。この結果 2416・25968・25975・3144 は lanelet2 で RC 0
+- 地図の線と actor の位置のずれ（`traffic.geom_offsets_m`）: 停止標識 −3.3〜+2.0 m、信号 −3〜−11 m（Town07 が −7〜−11 m で大きい）
+- 停止位置の誤差は、止まった後に動けなくなる例が多く、意味のある比較にならないので出していない
+- 次（人間の判断待ち）: (a) 出発時に既に停止領域内・直前にいる線は無視する、(b) 停止を解いた後にプランナの計画が止まったままなら補う（プランナの出力の上書きになる）、のどちらか（または両方）

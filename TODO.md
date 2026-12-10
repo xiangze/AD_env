@@ -94,6 +94,9 @@
   - 次: 閉ループの比較（GPU、数時間）。`make b2d-eval ALGO=uniad_tiny CONTROLLER=<pid|lqr|acados> ROUTES=stopline10 TRAFFIC=<off|lanelet2>` の 6 run で、RunningStopTest / RunningRedLightTest の違反数と停止位置の誤差、`traffic.geom_offsets_m`（地図の線と actor の位置のずれ）を表にする。**実行前に人間の了承を得る**
   - 2026-12-08 人間の了承あり。実行中: `logs/agent/c4_stopline10.sh`（uniad_tiny × pid/lqr/acados × TRAFFIC off/lanelet2、stopline10、B2D_IMAGE=b2dzoo-acados:latest、TAG=uniad_tiny_<ctrl>_stopline10_<off|l2>_c4）開始 23:01
   - 2026-12-09 02:03 ホスト再起動後に再開。実行中: logs/agent/c4_stopline10.sh
+  - 2026-12-10 00:51 6 本終了。acados × lanelet2 は CARLA の segfault のあと CUDA OOM で 8/10 ルートが Agent crashed。実行中: logs/agent/c4_acados_l2_r2.sh（TAG=uniad_tiny_acados_stopline10_l2_c4r2）開始 00:51
+  - 2026-12-10 6 本終了（acados × lanelet2 は c4r2 で 10/10）。結果は docs/baseline.md の「C4 閉ループの比較」。制約ありは停止標識違反が減る（pid・acados 4 → 1）一方で完走率が下がる（pid 61.6 → 42.2）。原因は出発地点の停止線で止めることと、止まった uniad_tiny が再発進しないこと
+  - 質問: 次の対処はどれにしますか。(a) 出発時に既に停止領域内・直前にいる線は無視する（評価のやり方は変えない） (b) 停止を解いた後に計画が止まったままなら補う（プランナの出力の上書き） (c) 両方
   - 2026-12-08 23:02 中断（未実行）: コンテナを起動できない。ホストの NVIDIA ドライバが 580.178.04 → 580.196.07 に自動更新され、読み込まれているカーネルモジュール（580.178.04）と食い違っている（`Driver/library version mismatch`）。ホストの再起動が要る。再起動後に `logs/agent/c4_stopline10.sh` をそのまま流せばよい（worktree から動かすので `COMPOSE_PROJECT_NAME=adenv` で既存の b2d-zoo / b2d-hydranext を作り直す）
 
 - [ ] C5 BEVFormer の TensorRT 化
