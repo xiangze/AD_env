@@ -24,6 +24,12 @@ Where each piece comes from
   (RunningRedLightTest's line) and a stop sign's trigger-volume centre (RunningStopTest). The shift
   per signal is recorded in stats()["geom_offsets_m"], so the map's error is visible either way.
 
+Lines at the start (B2D_TRAFFIC_START_IGNORE, m, default 10; 0 = off): stop lines closer than this
+to the ego on the first tick of the route are ignored for the whole route. Bench2Drive spawns some
+routes right before a light or stop sign; the unconstrained runs drove off there without an
+infraction, while stopping the ego at the start left uniad_tiny's plan at standstill for good
+(stopline10, 2026-12-10: routes 2416, 25968, 25975). Recorded in stats()["start_ignored"].
+
 Margins (B2D_TRAFFIC_MARGIN_TL / _STOP, m before the line, measured from the ego's reference
 point): 3.5 for lights (front bumper ~1 m before the line), 2.0 for stop signs with "actor"
 geometry (inside the 4 m RunningStopTest radius of the trigger centre), 3.5 with "lanelet2".
@@ -57,7 +63,8 @@ def _forward(line) -> np.ndarray:
 class Lanelet2Traffic:
     def __init__(self, maps_dir: str, geom: str = "actor", a_brake: float = 3.0,
                  margin_tl: float = 3.5, margin_stop: Optional[float] = None,
-                 speed_limit: bool = True, lookahead: float = 60.0, control_dt: float = 0.05):
+                 speed_limit: bool = True, lookahead: float = 60.0, control_dt: float = 0.05,
+                 start_ignore: float = 10.0):
         if geom not in ("actor", "lanelet2"):
             raise ValueError(f"B2D_TRAFFIC_GEOM must be actor or lanelet2: {geom}")
         self.maps_dir = maps_dir
@@ -71,10 +78,12 @@ class Lanelet2Traffic:
         self._town = None
         self.counts = {"ticks": 0, "no_lanelet": 0, "constrained": 0, "stop_active": 0,
                        "stop_tl": 0, "stop_sign": 0, "speed_capped": 0, "tl_no_actor": 0,
-                       "errors": 0}
+                       "errors": 0, "start_ignored": 0}
         self.geom_offsets: Dict[str, float] = {}
         self.cleared_stops: List[str] = []
         self.load_s = None
+        self.start_ignore = start_ignore
+        self.start_ignored: Optional[set] = None      # (kind, signal id) set on the first tick
 
     # ------------------------------------------------------------------ per town
     def _ensure_town(self):
@@ -196,6 +205,12 @@ class Lanelet2Traffic:
                 k = (kind, sid)
                 if k not in cands or x_mid < cands[k][0]:
                     cands[k] = (x_mid, line_ego)
+        if self.start_ignored is None:                    # first tick on the map: lines at the start
+            self.start_ignored = {k for k, (x, _) in cands.items()
+                                  if self.start_ignore > 0 and x <= self.start_ignore}
+            self.counts["start_ignored"] = len(self.start_ignored)
+        for k in self.start_ignored:
+            cands.pop(k, None)
 
         # stop signs closer than 8 m to each other form one stop (sign + stencil)
         signs = sorted(((v[0], k[1], v[1]) for k, v in cands.items() if k[0] == "STOP_SIGN"),
@@ -249,6 +264,8 @@ class Lanelet2Traffic:
                 "a_brake": self.a_brake, "speed_limit": self.speed_limit,
                 "map_load_s": self.load_s, "counts": dict(self.counts),
                 "geom_offsets_m": dict(self.geom_offsets),
+                "start_ignore": self.start_ignore,
+                "start_ignored": sorted("%s:%s" % k for k in (self.start_ignored or ())),
                 "lanelet2_commit": (self.index or {}).get("meta", {}).get("lanelet2_commit")
                 if self._town else None}
 
@@ -270,4 +287,5 @@ def make_traffic_from_env():
         margin_stop=float(ms) if ms else None,
         speed_limit=env("B2D_TRAFFIC_SPEED", "1") == "1",
         lookahead=float(env("B2D_TRAFFIC_LOOKAHEAD", "60")),
+        start_ignore=float(env("B2D_TRAFFIC_START_IGNORE", "10")),
     )

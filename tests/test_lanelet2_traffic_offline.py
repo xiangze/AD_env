@@ -163,3 +163,31 @@ def test_off_the_map_is_unconstrained(town01):
     # get_waypoint projects to the nearest road, so far away it still finds a lane; either way the
     # call must not fail and returns a plan of the same shape
     assert out.shape == _plan().shape
+
+
+def test_lines_at_the_start_are_ignored(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    tl = _TL(sid, carla.TrafficLightState.Red)
+    _CDP.actors = _Actors([tl])
+    near = line.mean(axis=0) - 6.0 * fwd
+    # spawned 6 m before a red light: ignored for the whole route
+    _set_ego(near, fwd)
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False)
+    for _ in range(3):
+        out, info = tr.constrain(_plan(), 0.0, 0.5)
+        assert not info["constrained"] and np.allclose(out, _plan())
+    st = tr.stats()
+    assert st["start_ignored"] == ["TRAFFIC_LIGHT:%s" % sid] and st["counts"]["start_ignored"] == 1
+    # spawned 12 m before it and driven to 6 m: still a stop
+    _set_ego(ego, fwd)
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False)
+    tr.constrain(_plan(), 8.0, 0.5)
+    _set_ego(near, fwd)
+    _, info = tr.constrain(_plan(), 8.0, 0.5)
+    assert info["stop_kind"] == "TRAFFIC_LIGHT" and tr.stats()["start_ignored"] == []
+    # start_ignore=0 turns it off
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, start_ignore=0.0)
+    _, info = tr.constrain(_plan(), 0.0, 0.5)
+    assert info["stop_kind"] == "TRAFFIC_LIGHT"
