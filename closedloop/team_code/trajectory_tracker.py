@@ -32,6 +32,13 @@ ill-posed). When the acados solve fails, the same tick is solved with the LQR in
 (tracker_mode "lqr_fallback"); any other solver exception falls back to PID, and the reason is
 recorded in metadata.
 
+Route-target gate (C3a, B2D_TRACK_TARGET_GATE=1, default 0 = off): Bench2Drive's PID does not
+always steer at the plan. It aims at the route target point instead when that point needs a smaller
+steering angle than the plan, or when the plan's end direction disagrees with it by more than
+angle_thresh and it is close (pid_controller.py, use_target_to_aim). The trackers follow the plan
+only, so a plan that has left the route is tracked faithfully. With the gate on, the ticks on which
+the PID would aim at the target are steered by the PID (tracker_mode "pid_target").
+
 Statistics (C3): every tracker counts its ticks by mode and times each primary solve
 (time.perf_counter around the solver call, in ms). stats() returns them; the agent writes them
 per route to <save>/tracker_stats.json and summarize_closedloop.py aggregates solve_ms p50/p99 and
@@ -107,7 +114,7 @@ class TrajectoryTracker:
                  min_track_speed: float = 1.0, min_plan_length: float = 1.0,
                  steer_rate_max: float = 1.0, model_lookahead_s: float = 0.5,
                  brake_accel: float = -1.0, max_throttle: float = 0.75,
-                 control_dt: float = 0.05, traffic=None):
+                 control_dt: float = 0.05, traffic=None, target_gate: bool = False):
         if controller not in CONTROLLERS:
             raise ValueError(f"B2D_CONTROLLER must be one of {CONTROLLERS}: {controller}")
         if longitudinal not in LONGITUDINAL:
@@ -126,6 +133,7 @@ class TrajectoryTracker:
         self.brake_accel = brake_accel
         self.max_throttle = max_throttle
         self.control_dt = control_dt                  # leaderboard runs at 20 Hz
+        self.target_gate = target_gate                # C3a: steer with the PID when it aims at the route target
 
         self.pid = PIDController()                    # baseline + fallback + default longitudinal
         self.traffic = traffic                        # Lanelet2Traffic or None (C4)
@@ -136,6 +144,8 @@ class TrajectoryTracker:
         self._backend = self._make_backend()
         self._lqr_fallback = None                     # built on the first acados failure
         self.counts = {"ticks": 0, "lowspeed": 0, "solved": 0, "fallback_lqr": 0, "fallback_pid": 0}
+        if target_gate:
+            self.counts["target_gate"] = 0            # only with the gate on: stats stay as before otherwise
         self.solve_ms = []                            # primary solver wall time per tracked tick
 
     def stats(self) -> dict:
@@ -244,6 +254,11 @@ class TrajectoryTracker:
             meta["tracker_mode"] = "pid_lowspeed"
             self._prev_steer = float(steer_pid)
             return steer_pid, thr_pid, brk_pid, meta
+        if self.target_gate and pid_aims_at_target(meta):
+            self.counts["target_gate"] += 1
+            meta["tracker_mode"] = "pid_target"
+            self._prev_steer = float(steer_pid)
+            return steer_pid, thr_pid, brk_pid, meta
 
         mode = self.controller
         try:
@@ -307,6 +322,16 @@ class TrajectoryTracker:
         return steer_pid, thr_pid, brk_pid, meta
 
 
+def pid_aims_at_target(meta: dict) -> bool:
+    """True when Bench2Drive's PID steered at the route target point on this tick (its
+    use_target_to_aim branch: angle_final is angle_target, and that differs from the plan's angle)."""
+    try:
+        return (abs(meta["angle_final"] - meta["angle_target"]) < 1e-12
+                and abs(meta["angle_target"] - meta["angle"]) > 1e-12)
+    except (KeyError, TypeError):
+        return False
+
+
 def make_tracker_from_env() -> TrajectoryTracker:
     """Build a tracker from B2D_* environment variables (set by run_closedloop.sh / compose)."""
     env = os.environ.get
@@ -323,4 +348,5 @@ def make_tracker_from_env() -> TrajectoryTracker:
         min_track_speed=float(env("B2D_MIN_TRACK_SPEED", "1.0")),
         steer_rate_max=float(env("B2D_STEER_RATE_MAX", "1.0")),
         horizon_n=int(env("B2D_HORIZON_N", "20")),
+        target_gate=env("B2D_TRACK_TARGET_GATE", "0") == "1",
     )

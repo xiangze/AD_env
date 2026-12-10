@@ -80,6 +80,9 @@
   - 内容: 仮説ごとに 1 つだけ変えた run で切り分ける。(1) 低速しきい値 `B2D_MIN_TRACK_SPEED`（例 0.5 / 1 / 3 m/s）、(2) PID ⇄ 追従器の切り替え（切り替え時の操舵の連続性。`steer_rate_max` の効き方を含む）、(3) 参照の作り方（B4 の決定: v[0] を現在速度で上書き、停止中は向きを保つ）、(4) 車両モデルの値（wheelbase 1.327 m、steer_gain）。あわせて、衝突・停止の直前のティックの tracker_mode と操舵をログから集計し、どの切り替えの近くで起きているかを見る
   - 完了条件: 仮説ごとの DS・衝突・停止の表と、効いた要因の結論を docs/baseline.md に記録。pid との差の主な原因が説明できる
   - 懸念: dev10 1 本が約 6 時間、同じ設定でも DS が ±3 程度揺れる（C3 の lqr 取り直し）。run の数は着手前に人間と決める（**run の計画を書いて止まる**）
+  - 2026-12-11 着手（人間の指示: C4 の push のあと C3a、そのあと C4 の停止標識）。ログの集計（GPU なし）: `scripts/c3a_tracker_gap.py`。stopline10 の lqr・acados（TRAFFIC=off）は 9・8 ルートで出発 1.5〜7.5 s 後に pid の経路から外れ、その時点は全部追従器が操舵中、うち 5 ルートは pid と逆向き、3・1 ルートは直前 1 s に操舵が上限。決め手は B2D の PID の作り: 計画より目標点（ルートの点）のほうが角度が小さいとき、または計画の終わりの向きが目標点と大きく違って目標点が近いときは、目標点に向けて操舵する（pid_controller.py の use_target_to_aim）。pid の run ではこれが動いているフレームの 23〜37 %、計画と目標点の角度差は中央値 4〜8°。lqr・acados の run では計画がルートから外れて角度差の中央値 22〜79°、PID なら目標点を使うフレームが 49〜74 % なのに、追従器は計画をそのまま追う
+  - 追加: `B2D_TRACK_TARGET_GATE=1`（make では `TARGET_GATE=1`、既定 0 で従来どおり）: PID が目標点を向くティックは PID が操舵（tracker_mode "pid_target"、件数は counts["target_gate"]）。テスト 3 件、`make lanelet2-test` 72 件
+  - run の計画（質問: この順で回してよいか、本数）: ① lqr + TARGET_GATE=1、stopline10（約 4 h）② acados + TARGET_GATE=1、stopline10（約 4.5 h）。比べる相手は C4 の TRAFFIC=off（pid 33.1 / lqr 4.7 / acados 4.8）。③ ①②で差が大きく縮んだら dev10 で lqr・acados を確認（各約 6 h、C3 の 20.47〜23.86 / 17.32 と比べる）。縮まなければ ③' 仮説 (2)(4)（`B2D_STEER_RATE_MAX` を 0.5、`B2D_MIN_TRACK_SPEED` を 3）を 1 つずつ
 
 - [~] C4 交通制約の注入
   - 前提: C3

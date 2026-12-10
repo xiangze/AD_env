@@ -299,3 +299,39 @@ def test_traffic_error_drives_unconstrained_and_is_counted():
     b = bad.control_pid(wp, np.array(6.0), target)
     assert a[1] == pytest.approx(b[1]) and bool(a[2]) == bool(b[2])
     assert "traffic_error" in b[3] and bad.stats()["traffic"]["tracker_errors"] == 1
+
+
+# ---- C3a: route-target gate ------------------------------------------------------------------
+@pytest.mark.parametrize("controller", TRACKERS)
+def test_target_gate_hands_steering_to_the_pid_when_it_aims_at_the_target(controller):
+    wp = arc_waypoints(6.0, -0.05)                 # the plan bends left
+    target = np.array([0.0, 20.0])                 # the route goes straight on: smaller angle
+    ref = PIDController()
+    steer_ref, *_ , meta_ref = ref.control_pid(wp, np.float64(6.0), target)
+    assert tt.pid_aims_at_target(meta_ref)
+    off = tt.TrajectoryTracker(controller=controller, steer_rate_max=0)
+    *_, meta_off = off.control_pid(wp, np.float64(6.0), target)
+    assert meta_off["tracker_mode"] == controller             # default: the tracker steers
+    on = tt.TrajectoryTracker(controller=controller, steer_rate_max=0, target_gate=True)
+    steer, thr, brk, meta = on.control_pid(wp, np.float64(6.0), target)
+    assert meta["tracker_mode"] == "pid_target" and steer == steer_ref
+    assert on.stats()["counts"]["target_gate"] == 1
+
+
+@pytest.mark.parametrize("controller", TRACKERS)
+def test_target_gate_keeps_the_tracker_when_the_plan_is_closer(controller):
+    wp = arc_waypoints(6.0, 0.0)                   # straight plan
+    target = np.array([8.0, 20.0])                 # target off to the right: larger angle
+    ref = PIDController()
+    *_, meta_ref = ref.control_pid(wp, np.float64(6.0), target)
+    assert not tt.pid_aims_at_target(meta_ref)
+    on = tt.TrajectoryTracker(controller=controller, steer_rate_max=0, target_gate=True)
+    *_, meta = on.control_pid(wp, np.float64(6.0), target)
+    assert meta["tracker_mode"] == controller
+
+
+def test_target_gate_env(monkeypatch):
+    monkeypatch.setenv("B2D_CONTROLLER", "lqr")
+    assert tt.make_tracker_from_env().target_gate is False
+    monkeypatch.setenv("B2D_TRACK_TARGET_GATE", "1")
+    assert tt.make_tracker_from_env().target_gate is True
