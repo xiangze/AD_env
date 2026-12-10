@@ -101,6 +101,7 @@
   - 2026-12-10 人間の指示: pid が良ければ lqr・acados も回して表を差し替える。`logs/agent/c4_l2s_chain.sh`（pid の run の終了を待ち、DS > 11.3 かつ RC > 42.2 なら lqr → acados → b2d-compare）を実行中
   - 2026-12-10 pid（START_IGNORE）: DS 48.9・RC 79.9（制約なし 33.1・61.6）で GOOD、lqr を開始。21:30 ごろホストが固まり 21:48 に再起動（lqr は 5/10 記録、原因不明。カーネルログに OOM・Xid なし）。`logs/agent/c4_l2s_resume.sh`（RESUME で lqr の残り → acados → b2d-compare）で再開、メモリと GPU を logs/agent/c4_mem.log に 1 分ごと記録
   - 2026-12-10 再開直後に Town13 のルート 3876 で CUDA OOM（CARLA 9.4 GB + デスクトップ 1.35 GB）。人間がアプリを閉じて GPU 555 MiB・RAM 空き 27 GB にしたうえで、`logs/agent/c4_l2s_r2.sh`（lqr を TAG=…_l2s_c4r2 で最初から → acados → b2d-compare）を実行中 22:00
+  - 2026-12-11 06:02 9 run 終了。結果は docs/baseline.md の「C4 閉ループの比較」。pid は START_IGNORE で DS 48.9・RC 79.9（制約なし 33.1・61.6、START_IGNORE なし 11.3・42.2）。lqr・acados はどの設定でも DS 2〜7（追従器側の問題、C3a が先）。出発地点の停止標識は制約なしでも違反になるので、START_IGNORE は信号だけにするのが次の候補
   - 2026-12-08 23:02 中断（未実行）: コンテナを起動できない。ホストの NVIDIA ドライバが 580.178.04 → 580.196.07 に自動更新され、読み込まれているカーネルモジュール（580.178.04）と食い違っている（`Driver/library version mismatch`）。ホストの再起動が要る。再起動後に `logs/agent/c4_stopline10.sh` をそのまま流せばよい（worktree から動かすので `COMPOSE_PROJECT_NAME=adenv` で既存の b2d-zoo / b2d-hydranext を作り直す）
 
 - [ ] C5 BEVFormer の TensorRT 化
