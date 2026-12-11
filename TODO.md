@@ -84,6 +84,7 @@
   - 追加: `B2D_TRACK_TARGET_GATE=1`（make では `TARGET_GATE=1`、既定 0 で従来どおり）: PID が目標点を向くティックは PID が操舵（tracker_mode "pid_target"、件数は counts["target_gate"]）。テスト 3 件、`make lanelet2-test` 72 件
   - run の計画（質問: この順で回してよいか、本数）: ① lqr + TARGET_GATE=1、stopline10（約 4 h）② acados + TARGET_GATE=1、stopline10（約 4.5 h）。比べる相手は C4 の TRAFFIC=off（pid 33.1 / lqr 4.7 / acados 4.8）。③ ①②で差が大きく縮んだら dev10 で lqr・acados を確認（各約 6 h、C3 の 20.47〜23.86 / 17.32 と比べる）。縮まなければ ③' 仮説 (2)(4)（`B2D_STEER_RATE_MAX` を 0.5、`B2D_MIN_TRACK_SPEED` を 3）を 1 つずつ
   - 2026-12-11 人間の指示: パラメータで改善できそうなので 3 時間程度で試してから計画どおり回す。LQR の Q・R と acados の重み W を環境変数に（`LQR_Q` / `LQR_R` / `MPC_W`、空なら従来の値）。記録済みのフレームを追従器に通し直す `scripts/c3a_replay.py`（開ループの代用指標: pid がうまく走ったフレーム 586 での操舵の差、追従器が外れた run のフレーム 741 での向き）。既定の重みは操舵が強すぎる: pid の |steer| 平均 0.06 に対して lqr 0.29（上限 12 %）、acados 0.61（上限 42 %）。操舵の重みを上げると強さは pid 並み（lqr Q=1,1,1,1 R=0.1,100 で 0.06・上限 0.2 %、acados W=1,1,0.5,2,0.1,50 で 0.10・上限 0.3 %）。ただし向きの一致は重みでは変わらず（lqr 73 %、acados 65〜73 %）、目標点ゲートで 85〜90 %。閉ループの確認: この重みで lqr・acados を `closedloop/routes/c3a4.txt`（pid が良く追従器が出発直後に外れた 4 ルート）で（各約 1.7 h）。そのあと計画どおり ①②③
+  - 実行中: `logs/agent/c3a_runs.sh`（ブランチ agent/C3a-C4-runs = C3a + C4-start-stopsign。c3a4 の lqr・acados（調整した重み）→ ① lqr+ゲート → ② acados+ゲート → ③ pid × lanelet2（停止標識の保留）→ b2d-compare）開始 12-11 09:19
 
 - [~] C4 交通制約の注入
   - 前提: C3
