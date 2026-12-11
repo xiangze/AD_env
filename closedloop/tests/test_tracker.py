@@ -335,3 +335,26 @@ def test_target_gate_env(monkeypatch):
     assert tt.make_tracker_from_env().target_gate is False
     monkeypatch.setenv("B2D_TRACK_TARGET_GATE", "1")
     assert tt.make_tracker_from_env().target_gate is True
+
+
+def test_tuning_weights_reach_the_lqr(monkeypatch):
+    monkeypatch.setenv("B2D_CONTROLLER", "lqr")
+    monkeypatch.setenv("B2D_LQR_Q", "1,1,1,1")
+    monkeypatch.setenv("B2D_LQR_R", "0.1,100")
+    tr = tt.make_tracker_from_env()
+    np.testing.assert_allclose(np.diag(tr._backend.Q), [1, 1, 1, 1])
+    np.testing.assert_allclose(np.diag(tr._backend.R), [0.1, 100])
+    monkeypatch.setenv("B2D_LQR_Q", "")
+    monkeypatch.setenv("B2D_LQR_R", "")
+    tr = tt.make_tracker_from_env()                       # empty = the LQR defaults
+    np.testing.assert_allclose(np.diag(tr._backend.Q), [10, 10, 1, 1])
+
+
+def test_heavier_steering_weight_steers_less():
+    wp = arc_waypoints(6.0, -0.05)
+    target = np.array([-3.0, 20.0])
+    a = tt.TrajectoryTracker(controller="lqr", steer_rate_max=0)
+    b = tt.TrajectoryTracker(controller="lqr", steer_rate_max=0, lqr_q=(1, 1, 1, 1), lqr_r=(0.1, 100))
+    sa = a.control_pid(wp, np.float64(6.0), target)[0]
+    sb = b.control_pid(wp, np.float64(6.0), target)[0]
+    assert np.sign(sa) == np.sign(sb) == -1 and abs(sb) < abs(sa)

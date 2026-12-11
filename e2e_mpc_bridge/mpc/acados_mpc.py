@@ -33,7 +33,7 @@ class AcadosMpcController(MpcControllerBase):
     def __init__(self, wheelbase: float = 2.7, horizon_n: int = 20,
                  dt: float = 0.1, steer_max: float = 0.6,
                  accel_bounds: tuple[float, float] = (-5.0, 3.0),
-                 steer_rate_max: float = 0.4, **kw):
+                 steer_rate_max: float = 0.4, weights=None, **kw):
         super().__init__(**kw)
         self.L = wheelbase
         self.N = horizon_n
@@ -43,6 +43,18 @@ class AcadosMpcController(MpcControllerBase):
         self.steer_rate_max = steer_rate_max
         self._prev_steer = 0.0
         self._build_solver()
+        if weights is not None:
+            self.set_weights(weights)
+
+    def set_weights(self, weights) -> None:
+        """Stage weights diag [X, Y, psi, v, a, delta] (terminal: the first 4), set at run time.
+        Default (None at construction): 10, 10, 5, 2, 0.1, 0.5."""
+        w = np.asarray(weights, dtype=float).reshape(-1)
+        if w.shape != (6,):
+            raise ValueError(f"weights must have 6 values [X, Y, psi, v, a, delta]: {w}")
+        for k in range(self.N):
+            self._solver.cost_set(k, "W", np.diag(w))
+        self._solver.cost_set(self.N, "W", np.diag(w[:4]))
 
     def _build_solver(self) -> None:
         # acados はここでのみ import (未インストール環境を隔離)

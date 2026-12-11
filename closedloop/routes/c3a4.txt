@@ -1,0 +1,5 @@
+# C3a tuning check: stopline10 routes where pid drove well and lqr/acados left the route in the first seconds (C4 TRAFFIC=off)
+2416   # Town12 pid DS 80, lqr 8.6, acados 8.6
+3904   # Town13 pid DS 80, lqr 1.5, acados 2.9
+25975  # Town07 pid DS 100, lqr 5.3, acados 7.3
+3905   # Town13 pid DS 26, lqr 1.4, acados 2.0

@@ -59,7 +59,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from typing import Tuple
+from typing import Optional, Tuple
 
 import numpy as np
 
@@ -114,7 +114,8 @@ class TrajectoryTracker:
                  min_track_speed: float = 1.0, min_plan_length: float = 1.0,
                  steer_rate_max: float = 1.0, model_lookahead_s: float = 0.5,
                  brake_accel: float = -1.0, max_throttle: float = 0.75,
-                 control_dt: float = 0.05, traffic=None, target_gate: bool = False):
+                 control_dt: float = 0.05, traffic=None, target_gate: bool = False,
+                 lqr_q=None, lqr_r=None, mpc_w=None):
         if controller not in CONTROLLERS:
             raise ValueError(f"B2D_CONTROLLER must be one of {CONTROLLERS}: {controller}")
         if longitudinal not in LONGITUDINAL:
@@ -134,6 +135,11 @@ class TrajectoryTracker:
         self.max_throttle = max_throttle
         self.control_dt = control_dt                  # leaderboard runs at 20 Hz
         self.target_gate = target_gate                # C3a: steer with the PID when it aims at the route target
+        # C3a tuning (None = the solvers' defaults): LQR Q diag [X, Y, psi, v], R diag [a, delta];
+        # acados stage weights diag [X, Y, psi, v, a, delta]
+        self.lqr_q = None if lqr_q is None else [float(x) for x in lqr_q]
+        self.lqr_r = None if lqr_r is None else [float(x) for x in lqr_r]
+        self.mpc_w = None if mpc_w is None else [float(x) for x in mpc_w]
 
         self.pid = PIDController()                    # baseline + fallback + default longitudinal
         self.traffic = traffic                        # Lanelet2Traffic or None (C4)
@@ -171,6 +177,8 @@ class TrajectoryTracker:
         from lqr_tracker import LQRTracker
         # dt is reset per call from the plan length (see _solve_lqr)
         return LQRTracker(L=self.L, Tf=self.wp_dt * 6, N=self.N,
+                          Q=None if self.lqr_q is None else np.diag(self.lqr_q),
+                          R=None if self.lqr_r is None else np.diag(self.lqr_r),
                           a_bounds=(self.a_lo, self.a_hi),
                           delta_bounds=(-self.steer_gain, self.steer_gain))
 
@@ -190,6 +198,8 @@ class TrajectoryTracker:
             _SOLVER_CACHE[key] = AcadosMpcController(
                 wheelbase=self.L, horizon_n=self.N, dt=0.1, steer_max=self.steer_gain,
                 accel_bounds=(self.a_lo, self.a_hi), steer_rate_max=10.0, plan_timeout_s=1e9)
+        # the cached solver is shared: always set this tracker's weights (defaults when None)
+        _SOLVER_CACHE[key].set_weights(self.mpc_w if self.mpc_w is not None else MPC_W_DEFAULT)
         return _SOLVER_CACHE[key]
 
     def _solve_lqr(self, lqr, ref: np.ndarray, tf: float, v: float) -> Tuple[float, float, dict]:
@@ -322,6 +332,14 @@ class TrajectoryTracker:
         return steer_pid, thr_pid, brk_pid, meta
 
 
+MPC_W_DEFAULT = (10.0, 10.0, 5.0, 2.0, 0.1, 0.5)   # = e2e_mpc_bridge AcadosMpcController's cost.W
+
+
+def _floats(text: Optional[str]):
+    """'1,2,3' -> [1.0, 2.0, 3.0]; empty / None -> None."""
+    return [float(x) for x in text.split(",")] if text else None
+
+
 def pid_aims_at_target(meta: dict) -> bool:
     """True when Bench2Drive's PID steered at the route target point on this tick (its
     use_target_to_aim branch: angle_final is angle_target, and that differs from the plan's angle)."""
@@ -349,4 +367,6 @@ def make_tracker_from_env() -> TrajectoryTracker:
         steer_rate_max=float(env("B2D_STEER_RATE_MAX", "1.0")),
         horizon_n=int(env("B2D_HORIZON_N", "20")),
         target_gate=env("B2D_TRACK_TARGET_GATE", "0") == "1",
+        lqr_q=_floats(env("B2D_LQR_Q")), lqr_r=_floats(env("B2D_LQR_R")),
+        mpc_w=_floats(env("B2D_MPC_W")),
     )
