@@ -49,7 +49,9 @@ by lanelet2_traffic.Lanelet2Traffic (stop before the first active stop line / re
 path, Lanelet2 speed limit). Steering is still computed from the original plan (re-timing shortens
 the plan and the PID steers at its first points); throttle and brake come from a second PID
 (`pid_long`) that sees the constrained plan, for every controller and both longitudinal modes.
-stats()["traffic"] carries the provider's counters.
+stats()["traffic"] carries the provider's counters. With B2D_TRAFFIC_RESTART=1 an all-at-rest
+plan right after a stop sign is replaced, before steering and speed, by the provider's lane-following
+restart plan (meta["restart"]; see lanelet2_traffic.py).
 
 Settings come from environment variables (see make_tracker_from_env), so the same agent file
 evaluates every controller.
@@ -243,8 +245,27 @@ class TrajectoryTracker:
         meta["traffic"] = {k: tinfo.get(k) for k in ("constrained", "s_stop", "stop_kind", "v_max", "lanelet")}
         return float(thr), bool(brk)
 
+    def _restart(self, waypoints, target):
+        """Lanelet2Traffic.restart_plan (B2D_TRAFFIC_RESTART=1) or None."""
+        if self.traffic is None or not getattr(self.traffic, "restart", False):
+            return None
+        try:
+            return self.traffic.restart_plan(waypoints, target, self.wp_dt)
+        except Exception as e:  # noqa: BLE001  — keep the agent's plan, count it
+            self.traffic_errors += 1
+            self._restart_error = f"{type(e).__name__}: {e}"[:200]
+            return None
+
     def control_pid(self, waypoints, speed, target):
+        self._restart_error = None
+        rp = self._restart(waypoints, target)
+        if rp is not None:                            # the agent's plan stayed at rest after a stop sign
+            waypoints = np.asarray(rp, dtype=np.asarray(waypoints).dtype)
         steer_pid, thr_pid, brk_pid, meta = self.pid.control_pid(waypoints, speed, target)
+        if rp is not None:
+            meta["restart"] = True
+        if self._restart_error:
+            meta["traffic_error"] = self._restart_error
         meta["controller"] = self.controller
         meta["longitudinal"] = self.longitudinal
         tl = self._traffic_longitudinal(waypoints, speed, target, meta)

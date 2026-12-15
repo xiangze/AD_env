@@ -254,3 +254,84 @@ def test_light_at_the_start_is_still_ignored_with_the_defer(town01):
     _set_ego(line.mean(axis=0) - 3.0 * fwd, fwd)       # moved 3 m: the light stays ignored
     _, info = tr.constrain(_plan(), 2.0, 0.5)
     assert not info["constrained"] and tr.stats()["start_deferred"] == []
+
+
+def _stop_and_release(tr, mid, fwd, back=3.0):
+    """Ego stops `back` m before a (relabelled) stop sign until the latch releases it."""
+    _set_ego(mid - 12.0 * fwd, fwd)                    # spawned 12 m before: not a start line
+    tr.constrain(_plan(), 8.0, 0.5)
+    _set_ego(mid - back * fwd, fwd)
+    for _ in range(11):
+        _, info = tr.constrain(_plan(), 0.0, 0.5)
+    return info
+
+
+def test_default_latch_radius_covers_the_pid_creep_stop(town01):
+    """actor geometry: standing 3.6 m from the line (route 27529) releases the sign; 4.5 m does not."""
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    mid = line.mean(axis=0)
+    for back, released in ((3.6, True), (4.5, False)):
+        tr = l2t.Lanelet2Traffic(maps, geom="actor", speed_limit=False)
+        tr._ensure_town()
+        _as_stop_sign(tr)
+        assert tr.stop_near == pytest.approx(3.9)
+        info = _stop_and_release(tr, mid, fwd, back)
+        assert (not info["constrained"]) == released, back
+
+
+def test_restart_plan_follows_the_lane_after_a_stop_sign(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    mid = line.mean(axis=0)
+    zero = np.zeros((6, 2))
+    target = np.array([0.0, 30.0])                     # route target 30 m straight ahead (B2D frame)
+    off = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, stop_near=3.5)
+    off._ensure_town()
+    _as_stop_sign(off)
+    _stop_and_release(off, mid, fwd)
+    assert off.restart_plan(zero, target, 0.5) is None                 # off by default
+
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, stop_near=3.5, restart=True)
+    tr._ensure_town()
+    _as_stop_sign(tr)
+    _set_ego(mid - 12.0 * fwd, fwd)
+    tr.constrain(_plan(), 8.0, 0.5)
+    assert tr.restart_plan(zero, target, 0.5) is None                  # no stop sign released yet
+    info = _stop_and_release(tr, mid, fwd)
+    assert not info["constrained"] and tr.stats()["counts"]["restart_events"] == 1
+    assert tr.restart_plan(_plan(), target, 0.5) is None               # the agent's plan moves: keep it
+    rp = tr.restart_plan(zero, target, 0.5)
+    assert rp.shape == (6, 2)
+    # 2 m/s x 0.5 s steps along the (straight) lane: 1, 2, ... 6 m ahead, on the lane centre
+    assert np.allclose(rp[:, 1], np.arange(1, 7) * 1.0, atol=0.2)
+    assert np.abs(rp[:, 0]).max() < 0.5
+    assert tr.stats()["counts"]["restart"] == 1
+    # driven more than restart_dist (10 m) from where the sign was released: over
+    _set_ego(mid + 8.0 * fwd, fwd)
+    tr.constrain(zero, 2.0, 0.5)
+    assert tr.restart_plan(zero, target, 0.5) is None
+
+
+def test_tracker_uses_the_restart_plan(town01):
+    import lanelet2_traffic as l2t
+    from trajectory_tracker import TrajectoryTracker
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    mid = line.mean(axis=0)
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, stop_near=3.5, restart=True)
+    tr._ensure_town()
+    _as_stop_sign(tr)
+    _stop_and_release(tr, mid, fwd)
+    trk = TrajectoryTracker(controller="pid", traffic=tr)
+    steer, thr, brk, meta = trk.control_pid(np.zeros((6, 2)), np.array(0.0), np.array([0.0, 30.0]))
+    assert meta.get("restart") is True and thr > 0.0 and not brk
+    trk2 = TrajectoryTracker(controller="pid",
+                             traffic=l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False))
+    _, thr2, brk2, meta2 = trk2.control_pid(np.zeros((6, 2)), np.array(0.0), np.array([0.0, 30.0]))
+    assert "restart" not in meta2 and brk2

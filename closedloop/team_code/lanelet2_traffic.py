@@ -35,8 +35,20 @@ uniad_tiny's plan at standstill for good (stopline10, 2026-12-10: routes 2416, 2
 Recorded in stats()["start_ignored"] / ["start_deferred"].
 
 Stop-sign latch radius (B2D_TRAFFIC_STOP_NEAR, m from the sign's line): standing still counts as
-the stop only this close; default 3.5 with "actor" geometry (inside RunningStopTest's 4 m around the
-trigger centre, so standing at the spawn point 6 m away no longer counts), 6.0 with "lanelet2".
+the stop only this close; default 3.9 with "actor" geometry (just inside RunningStopTest's 4 m around
+the trigger centre, so standing at the spawn point 6 m away does not count), 6.0 with "lanelet2".
+It was 3.5 until 2026-12-15: the B2D PID brakes once the plan asks for < 0.4 m/s, so the ego
+creeps to a halt ~1.6 m before the stop point (2.0 m margin) = 3.6 m from the line, and on route
+27529 the sign stayed active for the rest of the route although RunningStopTest had counted the stop.
+
+Restart (B2D_TRAFFIC_RESTART=1, default off): after a stop sign is released, uniad_tiny sometimes
+keeps planning all-zero waypoints and never drives off (route 2416, 2026-12-11). restart_plan()
+then returns a plan along the Lanelet2 centre line (at each branch the successor that ends closest
+to the route's target point) at B2D_TRAFFIC_RESTART_V m/s (default 2), used instead of the agent's
+plan while the agent's plan is shorter than 1 m, for at most B2D_TRAFFIC_RESTART_DIST m (default
+10) / B2D_TRAFFIC_RESTART_S s (default 20) after the release. It is still constrained like any plan
+(lights, next stop sign). It does not see other road users: the zero plan may have been the agent
+yielding. Counted in stats()["counts"]["restart"] (ticks) / ["restart_events"].
 
 Margins (B2D_TRAFFIC_MARGIN_TL / _STOP, m before the line, measured from the ego's reference
 point): 3.5 for lights (front bumper ~1 m before the line), 2.0 for stop signs with "actor"
@@ -55,8 +67,9 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from adenv.traffic import lanelet2_map as lm
-from adenv.traffic.runtime import (StopSignLatch, constrain_b2d_plan, stop_area,
-                                   world_to_ego)
+from adenv.traffic.rules import arc_length
+from adenv.traffic.runtime import (StopSignLatch, b2d_to_mpc, constrain_b2d_plan, extend_straight,
+                                   mpc_to_b2d, stop_area, world_to_ego)
 
 
 def _rh(loc) -> np.ndarray:
@@ -73,7 +86,9 @@ class Lanelet2Traffic:
                  margin_tl: float = 3.5, margin_stop: Optional[float] = None,
                  speed_limit: bool = True, lookahead: float = 60.0, control_dt: float = 0.05,
                  start_ignore: float = 10.0, start_defer: float = 2.0,
-                 stop_near: Optional[float] = None):
+                 stop_near: Optional[float] = None, restart: bool = False,
+                 restart_v: float = 2.0, restart_dist: float = 10.0, restart_s: float = 20.0,
+                 restart_min_plan: float = 1.0):
         if geom not in ("actor", "lanelet2"):
             raise ValueError(f"B2D_TRAFFIC_GEOM must be actor or lanelet2: {geom}")
         self.maps_dir = maps_dir
@@ -88,6 +103,8 @@ class Lanelet2Traffic:
         self.counts = {"ticks": 0, "no_lanelet": 0, "constrained": 0, "stop_active": 0,
                        "stop_tl": 0, "stop_sign": 0, "speed_capped": 0, "tl_no_actor": 0,
                        "errors": 0, "start_ignored": 0, "start_deferred": 0}
+        if restart:
+            self.counts.update(restart=0, restart_events=0)
         self.geom_offsets: Dict[str, float] = {}
         self.cleared_stops: List[str] = []
         self.load_s = None
@@ -97,7 +114,11 @@ class Lanelet2Traffic:
         self.start_deferred_done: List[str] = []      # ... once the ego has moved start_defer m
         self.start_defer = start_defer
         self._spawn_xy = None
-        self.stop_near = stop_near if stop_near is not None else (3.5 if geom == "actor" else 6.0)
+        self.stop_near = stop_near if stop_near is not None else (3.9 if geom == "actor" else 6.0)
+        self.restart = restart
+        self.restart_v, self.restart_dist, self.restart_s = restart_v, restart_dist, restart_s
+        self.restart_min_plan = restart_min_plan
+        self._restart_from = None                     # (ego xy at the release, seconds since)
 
     # ------------------------------------------------------------------ per town
     def _ensure_town(self):
@@ -128,6 +149,7 @@ class Lanelet2Traffic:
         self._lines: Dict[int, list] = {}
         self._refined: Dict[Tuple[str, str, int], np.ndarray] = {}
         self._follow: Dict[int, list] = {}
+        self._centre: Dict[int, np.ndarray] = {}
         self.latch = StopSignLatch(near=self.stop_near)
         self._town = town
         print(f"[AD_env] Lanelet2Traffic: {base} map loaded in {self.load_s}s "
@@ -279,9 +301,79 @@ class Lanelet2Traffic:
                 self.counts["stop_tl" if info["stop_kind"] == "TRAFFIC_LIGHT" else "stop_sign"] += 1
             elif info.get("out_len", 0.0) < info.get("plan_len", 0.0) - 0.1:
                 self.counts["speed_capped"] += 1
-        self.cleared_stops = self.latch.cleared()
+        cleared = self.latch.cleared()
+        if self.restart:
+            if set(cleared) - set(self.cleared_stops):            # a stop sign was just released
+                self._restart_from = [ego_xy.copy(), 0.0]
+                self.counts["restart_events"] += 1
+            elif self._restart_from is not None:
+                self._restart_from[1] += self.dt
+                if (self._restart_from[1] > self.restart_s
+                        or np.linalg.norm(ego_xy - self._restart_from[0]) > self.restart_dist):
+                    self._restart_from = None
+        self.cleared_stops = cleared
         info.update({"lanelet": lid, "n_lines": len(cands), "n_tl_active": n_tl_active})
         return out, info
+
+    # ------------------------------------------------------------------ restart
+    def _centreline(self, lid: int) -> np.ndarray:
+        if lid not in self._centre:
+            self._centre[lid] = np.array([[p.x, p.y] for p in self.lmap.laneletLayer[lid].centerline])
+        return self._centre[lid]
+
+    def _route_path(self, lid: int, goal_xy: np.ndarray, length: float) -> np.ndarray:
+        """Centre line from the start of `lid` on, at least `length` m past its start; at a branch
+        the successor whose centre line ends closest to goal_xy (map frame)."""
+        pts = [self._centreline(lid)]
+        total = float(np.sum(np.hypot(*np.diff(pts[0], axis=0).T)))
+        cur, seen = lid, {lid}
+        while total < length:
+            nxt = [n for n in self._following(cur) if n not in seen]
+            if not nxt:
+                break
+            cur = min(nxt, key=lambda n: float(np.linalg.norm(self._centreline(n)[-1] - goal_xy)))
+            seen.add(cur)
+            c = self._centreline(cur)
+            pts.append(c[1:] if np.linalg.norm(c[0] - pts[-1][-1]) < 0.5 else c)
+            total += float(np.sum(np.hypot(*np.diff(c, axis=0).T)))
+        return np.vstack(pts)
+
+    def restart_plan(self, waypoints_b2d, target_b2d, wp_dt: float):
+        """A plan (M, 2) [x right, y forward] along the lane at restart_v, or None: see the module
+        docstring. Uses the release state of the previous constrain() call."""
+        if not self.restart or self._restart_from is None:
+            return None
+        wp = np.asarray(waypoints_b2d, dtype=np.float64).reshape(-1, 2)
+        if float(np.linalg.norm(wp[-1])) >= self.restart_min_plan:
+            return None
+        import carla
+        hero = self._ensure_town().get_hero_actor()
+        tf = hero.get_transform()
+        ego_xy = _rh(tf.location)
+        yaw = -math.radians(tf.rotation.yaw)
+        cwp = self.cmap.get_waypoint(tf.location, project_to_road=True, lane_type=carla.LaneType.Driving)
+        lid = self.k2l.get("%d:%d:%d" % (cwp.road_id, cwp.section_id, cwp.lane_id)) if cwp is not None else None
+        if lid is None:
+            return None
+        c, s = math.cos(yaw), math.sin(yaw)
+        tx, ty = b2d_to_mpc(np.asarray(target_b2d, dtype=np.float64).reshape(1, 2))[0]
+        goal = ego_xy + np.array([c * tx - s * ty, s * tx + c * ty])
+        M = len(wp)
+        ds = self.restart_v * wp_dt * np.arange(1, M + 1)
+        path = self._route_path(lid, goal, ds[-1] + self.length.get(lid, 0.0) + 5.0)
+        # the ego's arc position on the path: projection on the nearest segment
+        a, b = path[:-1], path[1:]
+        ab = b - a
+        t = np.clip(np.einsum("ij,ij->i", ego_xy - a, ab) / np.maximum(np.einsum("ij,ij->i", ab, ab), 1e-12), 0.0, 1.0)
+        proj = a + t[:, None] * ab
+        k = int(np.argmin(np.linalg.norm(proj - ego_xy, axis=1)))
+        sarc = arc_length(path)
+        s0 = sarc[k] + t[k] * float(np.linalg.norm(ab[k]))
+        path = extend_straight(path, max(0.0, s0 + ds[-1] - sarc[-1]) + 1.0)
+        sarc = arc_length(path)
+        q = np.column_stack([np.interp(s0 + ds, sarc, path[:, 0]), np.interp(s0 + ds, sarc, path[:, 1])])
+        self.counts["restart"] += 1
+        return mpc_to_b2d(world_to_ego(q, ego_xy, yaw))
 
     def stats(self) -> dict:
         return {"town": self._town, "geom": self.geom, "margins": self.margins,
@@ -291,7 +383,7 @@ class Lanelet2Traffic:
                 "start_ignore": self.start_ignore,
                 "start_ignored": sorted("%s:%s" % k for k in (self.start_ignored or ())),
                 "start_deferred": self.start_deferred_done + sorted("%s:%s" % k for k in self.start_deferred),
-                "stop_near": self.stop_near,
+                "stop_near": self.stop_near, "restart": self.restart,
                 "lanelet2_commit": (self.index or {}).get("meta", {}).get("lanelet2_commit")
                 if self._town else None}
 
@@ -316,4 +408,8 @@ def make_traffic_from_env():
         start_ignore=float(env("B2D_TRAFFIC_START_IGNORE", "10")),
         start_defer=float(env("B2D_TRAFFIC_START_DEFER", "2")),
         stop_near=float(env("B2D_TRAFFIC_STOP_NEAR")) if env("B2D_TRAFFIC_STOP_NEAR") else None,
+        restart=env("B2D_TRAFFIC_RESTART", "0") == "1",
+        restart_v=float(env("B2D_TRAFFIC_RESTART_V", "2.0")),
+        restart_dist=float(env("B2D_TRAFFIC_RESTART_DIST", "10")),
+        restart_s=float(env("B2D_TRAFFIC_RESTART_S", "20")),
     )
