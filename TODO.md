@@ -85,6 +85,7 @@
   - run の計画（質問: この順で回してよいか、本数）: ① lqr + TARGET_GATE=1、stopline10（約 4 h）② acados + TARGET_GATE=1、stopline10（約 4.5 h）。比べる相手は C4 の TRAFFIC=off（pid 33.1 / lqr 4.7 / acados 4.8）。③ ①②で差が大きく縮んだら dev10 で lqr・acados を確認（各約 6 h、C3 の 20.47〜23.86 / 17.32 と比べる）。縮まなければ ③' 仮説 (2)(4)（`B2D_STEER_RATE_MAX` を 0.5、`B2D_MIN_TRACK_SPEED` を 3）を 1 つずつ
   - 2026-12-11 人間の指示: パラメータで改善できそうなので 3 時間程度で試してから計画どおり回す。LQR の Q・R と acados の重み W を環境変数に（`LQR_Q` / `LQR_R` / `MPC_W`、空なら従来の値）。記録済みのフレームを追従器に通し直す `scripts/c3a_replay.py`（開ループの代用指標: pid がうまく走ったフレーム 586 での操舵の差、追従器が外れた run のフレーム 741 での向き）。既定の重みは操舵が強すぎる: pid の |steer| 平均 0.06 に対して lqr 0.29（上限 12 %）、acados 0.61（上限 42 %）。操舵の重みを上げると強さは pid 並み（lqr Q=1,1,1,1 R=0.1,100 で 0.06・上限 0.2 %、acados W=1,1,0.5,2,0.1,50 で 0.10・上限 0.3 %）。ただし向きの一致は重みでは変わらず（lqr 73 %、acados 65〜73 %）、目標点ゲートで 85〜90 %。閉ループの確認: この重みで lqr・acados を `closedloop/routes/c3a4.txt`（pid が良く追従器が出発直後に外れた 4 ルート）で（各約 1.7 h）。そのあと計画どおり ①②③
   - 実行中: `logs/agent/c3a_runs.sh`（ブランチ agent/C3a-C4-runs = C3a + C4-start-stopsign。c3a4 の lqr・acados（調整した重み）→ ① lqr+ゲート → ② acados+ゲート → ③ pid × lanelet2（停止標識の保留）→ b2d-compare）開始 12-11 09:19
+  - 2026-12-11 結果（電源断のあと acados の c3a4 は RESUME で再開、`logs/agent/c3a_runs_resume.sh`）: 調整した重みの c3a4 は lqr DS 41.9（既定 4.2、pid 71.6）、acados 5.3（既定 5.2、完走率 25 → 60）。目標点ゲート（既定の重み）は stopline10 で lqr 35.0・RC 63.9（ゲートなし 4.7・28.1）、acados 37.9・RC 68.0（4.8・22.1）で、どちらも pid（33.1・61.6）並み以上。ゲートが効いたティックは追従したティックの 33〜34 %。acados の DS が重みで上がらない件は C9 に
 
 - [~] C4 交通制約の注入
   - 前提: C3
@@ -108,6 +109,7 @@
   - 2026-12-10 再開直後に Town13 のルート 3876 で CUDA OOM（CARLA 9.4 GB + デスクトップ 1.35 GB）。人間がアプリを閉じて GPU 555 MiB・RAM 空き 27 GB にしたうえで、`logs/agent/c4_l2s_r2.sh`（lqr を TAG=…_l2s_c4r2 で最初から → acados → b2d-compare）を実行中 22:00
   - 2026-12-11 06:02 9 run 終了。結果は docs/baseline.md の「C4 閉ループの比較」。pid は START_IGNORE で DS 48.9・RC 79.9（制約なし 33.1・61.6、START_IGNORE なし 11.3・42.2）。lqr・acados はどの設定でも DS 2〜7（追従器側の問題、C3a が先）。出発地点の停止標識は制約なしでも違反になるので、START_IGNORE は信号だけにするのが次の候補
   - 2026-12-11 人間の指示で、出発地点の停止標識の扱いを直す（ブランチ agent/C4-start-stopsign）。START_IGNORE は信号だけ（そのルートの間ずっと無視）、停止標識は自車が出発点から B2D_TRAFFIC_START_DEFER（既定 2 m）動くまで保留し、そのあとは普通の停止標識。あわせて停止標識の「止まった」とみなす範囲を線から B2D_TRAFFIC_STOP_NEAR（actor 幾何で既定 3.5 m、lanelet2 幾何は従来の 6 m）に狭めた（6 m だと出発点で立っているだけで停止済みになり、RunningStopTest の 4 m に入らない）。テスト 3 件、`make lanelet2-test` 70 件。確認の run（pid × lanelet2、stopline10、約 3.5 h）は C3a の run と GPU の順番を決めてから
+  - 2026-12-11 確認の run（pid × lanelet2、停止標識を保留、TAG=uniad_tiny_pid_stopline10_l2d_c4）: DS 38.6・RC 62.5（START_IGNORE 版 48.9・79.9）。停止標識違反は 4 → 1（3904・3905 は違反なしで DS 100 に）。一方で 2416 は 80 → 5、3189 は 80 → 13、27529 は停止標識で 3136 tick 止まったまま。止まったあと uniad_tiny が再発進しない件（原因 2）が停止標識で出ている
   - 2026-12-08 23:02 中断（未実行）: コンテナを起動できない。ホストの NVIDIA ドライバが 580.178.04 → 580.196.07 に自動更新され、読み込まれているカーネルモジュール（580.178.04）と食い違っている（`Driver/library version mismatch`）。ホストの再起動が要る。再起動後に `logs/agent/c4_stopline10.sh` をそのまま流せばよい（worktree から動かすので `COMPOSE_PROJECT_NAME=adenv` で既存の b2d-zoo / b2d-hydranext を作り直す）
 
 - [ ] C5 BEVFormer の TensorRT 化
@@ -133,3 +135,10 @@
   - 内容: VLM の判断を教師にして、危険判断用の NN を UniAD 上に蒸留する。入力は nuScenes 形式と正面 1 カメラ形式の両方に対応
   - 完了条件: 教師データの作り方と評価指標を `docs/vlm_distill.md` に書き、人間が承認してから実装（**設計の段階で止まる**）
   - 懸念: 教師データ作りの負担が大きい。VLM の判断の誤りがそのまま教師になる
+
+- [ ] C9 acados の DS が低い原因の調査（重みの調整で lqr は直ったが acados は直らない）
+  - 前提: C3a
+  - 背景（2026-12-11、uniad_tiny、TRAFFIC=off）: 操舵の重みを上げると lqr は c3a4（4 ルート）で DS 4.2 → 41.9（Q=1,1,1,1 R=0.1,100）。acados は W=1,1,0.5,2,0.1,50 で完走率は 25 → 60 に上がったが DS は 5.2 → 5.3 のまま（完走しても構造物・車との衝突、車線逸脱、停止標識無視が残る）。目標点ゲートを入れると stopline10 で acados 37.9（lqr 35.0、pid 33.1）なので、計画がルートから外れたときの操舵以外にも acados 固有の要因がありそう
+  - 内容: 開ループの代用指標（`scripts/c3a_replay.py`）と閉ループの軌跡（`scripts/c3a_plot_divergence.py`、`scripts/c3a_tracker_gap.py`）で lqr と acados の違いを切り分ける。候補: (1) 時間格子（acados は dt 0.1 s × N 20 = 2 s、計画は 3 s）と参照の補間、(2) 操舵の状態として渡す `_prev_steer`（レート制限後の値）と MPC 内の steer_rate、(3) SQP_RTI 1 反復での解の質（反復回数を増やす）、(4) `cost_set` で実行時に変えた重みが効いているか（重みを変えた解の差を単体テストで確認）、(5) 縦方向（pid のまま）との相互作用
+  - 完了条件: 原因と直し方を docs/baseline.md に書き、c3a4 で acados の DS が調整後の lqr と同程度（40 前後）になるか、ならない理由が説明できる
+  - 懸念: 閉ループ 1 本（c3a4）が約 1.5 h、stopline10 が約 4 h。同じ設定でも DS は揺れる。run の数は着手前に人間と決める（**run の計画を書いて止まる**）
