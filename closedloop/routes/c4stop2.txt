@@ -1,0 +1,3 @@
+# C4 restart / approach check: stopline10 routes where uniad_tiny comes to rest at or short of a stop sign
+2416   # Town12, all-zero plan after the stop sign is released
+27529  # Town04, all-zero plan 7.4 m before the stop sign (2026-12-16)

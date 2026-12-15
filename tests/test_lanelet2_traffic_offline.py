@@ -335,3 +335,79 @@ def test_tracker_uses_the_restart_plan(town01):
                              traffic=l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False))
     _, thr2, brk2, meta2 = trk2.control_pid(np.zeros((6, 2)), np.array(0.0), np.array([0.0, 30.0]))
     assert "restart" not in meta2 and brk2
+
+
+def _drive_zero_plan(tr, mid, fwd, start=7.4, seconds=40.0):
+    """Agent plans all zeros from `start` m before a stop sign; point mass driven by the tracker's
+    throttle/brake. Returns (distances before the line of `mid`, distances the latch was given -
+    the signal's nearest line, which another lanelet may have a little earlier -, metas), per tick."""
+    from trajectory_tracker import TrajectoryTracker
+    trk = TrajectoryTracker(controller="pid", traffic=tr)
+    _set_ego(mid - 20.0 * fwd, fwd)                    # spawned 20 m before: not a start line
+    tr.constrain(_plan(), 8.0, 0.5)
+    d, v, dists, metas, seen = start, 0.0, [], [], []
+    orig, last = tr.latch.active, [None]
+
+    def active(sid, dist, speed, dt):
+        last[0] = dist
+        return orig(sid, dist, speed, dt)
+    tr.latch.active = active
+    for _ in range(int(seconds / 0.05)):
+        _set_ego(mid - d * fwd, fwd)
+        _, thr, brk, meta = trk.control_pid(np.zeros((6, 2)), np.array(v), np.array([0.0, 30.0]))
+        v = max(0.0, v + (-6.0 if brk else 3.0 * thr - 0.3) * 0.05)
+        d -= v * 0.05
+        dists.append(d)
+        seen.append(last[0])
+        metas.append(meta)
+    return np.array(dists), np.array(seen), metas
+
+
+def test_approach_creeps_to_the_sign_stops_and_restarts(town01):
+    """Route 27529 (2026-12-16): at rest 7.4 m before the line with an all-zero plan."""
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    mid = line.mean(axis=0)
+    for approach in (False, True):
+        tr = l2t.Lanelet2Traffic(maps, geom="actor", speed_limit=False, restart=True, approach=approach)
+        tr._ensure_town()
+        _as_stop_sign(tr)
+        dists, seen, metas = _drive_zero_plan(tr, mid, fwd)
+        counts = tr.stats()["counts"]
+        if not approach:
+            assert dists[-1] == pytest.approx(7.4) and counts["restart_events"] == 0
+            continue
+        first = next(i for i, m in enumerate(metas) if m.get("approach"))
+        assert first >= 19                             # only after standing still for 1 s
+        go = next(i for i, m in enumerate(metas) if m.get("restart"))
+        assert first < go and counts["approach_events"] == 1 and counts["restart_events"] == 1
+        # released standing inside the latch radius, i.e. where RunningStopTest counts the stop
+        assert 2.0 < seen[go - 1] <= 3.7
+        assert np.ptp(seen[go - 9:go]) < 0.05          # at rest for the 0.5 s hold
+        assert dists[-1] < 0.0                         # drove over the line afterwards
+
+
+def test_approach_needs_a_resting_plan_and_gives_up(town01):
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    mid = line.mean(axis=0)
+    tr = l2t.Lanelet2Traffic(maps, geom="actor", speed_limit=False, approach=True)
+    tr._ensure_town()
+    _as_stop_sign(tr)
+    zero, target = np.zeros((6, 2)), np.array([0.0, 30.0])
+    _set_ego(mid - 20.0 * fwd, fwd)
+    tr.constrain(_plan(), 8.0, 0.5)
+    _set_ego(mid - 7.4 * fwd, fwd)
+    for _ in range(20):
+        assert tr.restart_plan(zero, target, 0.5) is None
+        tr.constrain(zero, 0.0, 0.5)
+    assert tr.restart_plan(_plan(), target, 0.5) is None       # the agent wants to move: its plan
+    rp = tr.restart_plan(zero, target, 0.5)
+    assert np.allclose(rp[:, 1], 0.5 * np.arange(1, 7), atol=0.1) and tr.assist == "approach"
+    for _ in range(402):                                       # blocked for 20 s: give up
+        tr.constrain(zero, 0.0, 0.5)
+    assert tr.restart_plan(zero, target, 0.5) is None and tr.assist is None

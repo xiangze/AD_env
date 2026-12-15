@@ -29,6 +29,8 @@ TRAFFIC_GEOM ?= actor
 # TRAFFIC_RESTART=1: lane-following restart plan when the agent stays at rest after a stop sign;
 # STOP_NEAR: stop-sign latch radius in m (empty = 3.9 with actor geometry). See lanelet2_traffic.py
 TRAFFIC_RESTART ?= 0
+# TRAFFIC_APPROACH=1: creep up to an active stop sign when the agent has come to rest too far before it
+TRAFFIC_APPROACH ?= 0
 STOP_NEAR    ?=
 # C3a: TARGET_GATE=1 lets the PID steer on the ticks where it aims at the route target (trajectory_tracker.py)
 TARGET_GATE  ?= 0
@@ -110,7 +112,7 @@ b2d-carla-up: ## 外部 CARLA サーバを起動（profile external-carla）
 
 b2d-eval: b2d-up $(if $(filter 1,$(CARLA_EXTERNAL)),b2d-carla-up) ## 閉ループ評価（ALGO=<uniad_tiny|uniad_base|vad|hydranext> CONTROLLER=<pid|lqr|simple|acados> ROUTES=<dev10|220|stopline10|xml> TRAFFIC=<off|lanelet2> CARLA_QUALITY=<Low>）
 	$(B2D_EXEC) -e B2D_CONTROLLER=$(CONTROLLER) -e B2D_LONGITUDINAL=$(LONGITUDINAL) \
-	  -e B2D_TRAFFIC=$(TRAFFIC) -e B2D_TRAFFIC_GEOM=$(TRAFFIC_GEOM) -e B2D_TRACK_TARGET_GATE=$(TARGET_GATE) -e B2D_TRAFFIC_RESTART=$(TRAFFIC_RESTART) -e B2D_TRAFFIC_STOP_NEAR=$(STOP_NEAR) -e B2D_LQR_Q=$(LQR_Q) -e B2D_LQR_R=$(LQR_R) -e B2D_MPC_W=$(MPC_W) \
+	  -e B2D_TRAFFIC=$(TRAFFIC) -e B2D_TRAFFIC_GEOM=$(TRAFFIC_GEOM) -e B2D_TRACK_TARGET_GATE=$(TARGET_GATE) -e B2D_TRAFFIC_RESTART=$(TRAFFIC_RESTART) -e B2D_TRAFFIC_APPROACH=$(TRAFFIC_APPROACH) -e B2D_TRAFFIC_STOP_NEAR=$(STOP_NEAR) -e B2D_LQR_Q=$(LQR_Q) -e B2D_LQR_R=$(LQR_R) -e B2D_MPC_W=$(MPC_W) \
 	  -e TAG=$(TAG) -e CARLA_EXTERNAL=$(or $(CARLA_EXTERNAL),0) -e CARLA_QUALITY=$(CARLA_QUALITY) -e PYTORCH_CUDA_ALLOC_CONF=$(B2D_ALLOC_CONF) -e B2D_BACKBONE_CHUNK=$(B2D_BACKBONE_CHUNK) \
 	  $(if $(MODEL_GPU),-e B2D_MODEL_GPU=$(MODEL_GPU)) $(if $(CARLA_GPU),-e B2D_CARLA_GPU=$(CARLA_GPU)) \
 	  $(call B2D_SVC,$(ALGO)) bash /workspace/tools/run_closedloop.sh $(ALGO) $(ROUTES)

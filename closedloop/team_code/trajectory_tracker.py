@@ -51,7 +51,8 @@ the plan and the PID steers at its first points); throttle and brake come from a
 (`pid_long`) that sees the constrained plan, for every controller and both longitudinal modes.
 stats()["traffic"] carries the provider's counters. With B2D_TRAFFIC_RESTART=1 an all-at-rest
 plan right after a stop sign is replaced, before steering and speed, by the provider's lane-following
-restart plan (meta["restart"]; see lanelet2_traffic.py).
+restart plan (meta["restart"]; see lanelet2_traffic.py). B2D_TRAFFIC_APPROACH=1 does the same when
+the ego has come to rest too far before a stop sign (meta["approach"]).
 
 Settings come from environment variables (see make_tracker_from_env), so the same agent file
 evaluates every controller.
@@ -246,8 +247,9 @@ class TrajectoryTracker:
         return float(thr), bool(brk)
 
     def _restart(self, waypoints, target):
-        """Lanelet2Traffic.restart_plan (B2D_TRAFFIC_RESTART=1) or None."""
-        if self.traffic is None or not getattr(self.traffic, "restart", False):
+        """Lanelet2Traffic.restart_plan (B2D_TRAFFIC_RESTART=1 / B2D_TRAFFIC_APPROACH=1) or None."""
+        if self.traffic is None or not (getattr(self.traffic, "restart", False)
+                                        or getattr(self.traffic, "approach", False)):
             return None
         try:
             return self.traffic.restart_plan(waypoints, target, self.wp_dt)
@@ -263,7 +265,7 @@ class TrajectoryTracker:
             waypoints = np.asarray(rp, dtype=np.asarray(waypoints).dtype)
         steer_pid, thr_pid, brk_pid, meta = self.pid.control_pid(waypoints, speed, target)
         if rp is not None:
-            meta["restart"] = True
+            meta[self.traffic.assist] = True          # "restart" or "approach"
         if self._restart_error:
             meta["traffic_error"] = self._restart_error
         meta["controller"] = self.controller
