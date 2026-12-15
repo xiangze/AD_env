@@ -113,6 +113,8 @@
   - 2026-12-15 人間の指示で再発進の対処（ブランチ agent/C4-restart、047d2f8）。止まり方はルートで違った: 27529 は B2D の PID が「計画の速度 < 0.4 m/s でブレーキ」のため停止点の 1.6 m 手前（線から 3.6 m）で止まり、ラッチの 3.5 m に入らず制約が解けない（RunningStopTest は 4 m で停止とみなし違反なし）。2416 は解けたあと uniad_tiny の計画が全部 0 のまま。3189 は停止標識の制約が一度も効いておらず別件。対処: ラッチ半径の既定を actor 幾何で 3.9 m に、B2D_TRAFFIC_RESTART=1 で停止標識が解けたあと計画が 1 m 未満なら Lanelet2 の中心線（分岐はルートの目標点に近いほう）を 2 m/s で進む計画に差し替える（解けた地点から 10 m・20 s まで、信号などの制約はそのまま）。テスト 3 件、`make lanelet2-test` 80 件
   - 2026-12-15 22:56 確認の run 終了（TAG=uniad_tiny_pid_stopline10_l2r_c4、10/10）: DS 55.3・RC 81.5、停止標識違反 0（保留だけの版 38.6・62.5・1、START_IGNORE 版 48.9・79.9・4）。2416 は 5 → 100（差し替え 7 ティック）、27529 は制約が解けて RC 28.7 → 64.3 だがその先で衝突。3189 の 12.9 → 100 は差し替えと無関係（ばらつき）で、停止標識違反 1 → 0 も 3189 の分なので変更の効果ではない。docs/baseline.md の「C4 停止標識のあとの再発進」
   - 次の候補: lqr・acados（目標点ゲートあり）でも TRAFFIC=lanelet2 + TRAFFIC_RESTART=1 を取り直す（各約 2.5 h）。3144（出発地点から動かない、制約なしでも同じ）は停止標識と関係ないので別件
+  - 2026-12-16 人間の指示で記録の不足を埋める: ① stats() に restart_v・restart_dist・restart_s・restart_min_plan・start_defer・lookahead（39cb07a）② 切り分けの run ③ run_info.txt に B2D_TRACK_*・B2D_TRAFFIC* などの設定（run_closedloop.sh、③ を ② の前に入れた）
+  - 実行中: `logs/agent/c4_near39.sh`（pid × lanelet2、stopline10、判定 3.9 m だけ・TRAFFIC_RESTART=0、TAG=uniad_tiny_pid_stopline10_l2n39_c4）
   - 2026-12-08 23:02 中断（未実行）: コンテナを起動できない。ホストの NVIDIA ドライバが 580.178.04 → 580.196.07 に自動更新され、読み込まれているカーネルモジュール（580.178.04）と食い違っている（`Driver/library version mismatch`）。ホストの再起動が要る。再起動後に `logs/agent/c4_stopline10.sh` をそのまま流せばよい（worktree から動かすので `COMPOSE_PROJECT_NAME=adenv` で既存の b2d-zoo / b2d-hydranext を作り直す）
 
 - [ ] C5 BEVFormer の TensorRT 化

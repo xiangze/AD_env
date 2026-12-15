@@ -168,6 +168,8 @@ kill_carla() {
     echo "algo=${ALGO} controller=${CONTROLLER} longitudinal=${B2D_LONGITUDINAL:-pid} routes=${ROUTES_XML} (${N_ROUTES})"
     echo "agent=${TEAM_AGENT}"; echo "config=${TEAM_CONFIG}"; echo "zoo=${ZOO_ROOT} carla_external=${CARLA_EXTERNAL:-0} carla_quality=${CARLA_QUALITY:-default(Epic)} pytorch_alloc_conf=${PYTORCH_CUDA_ALLOC_CONF:-default} backbone_chunk=${B2D_BACKBONE_CHUNK:-0}"
     echo "gpus: NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-?} model=${MODEL_GPU} carla=${CARLA_GPU} (container indices)"
+    # tracker / traffic settings (C3a, C4): every B2D_TRACK_*, B2D_TRAFFIC*, B2D_LQR_*, B2D_MPC_*, B2D_LANELET2_* set
+    echo "settings: $(env | grep -E '^B2D_(TRACK_|TRAFFIC|LQR_|MPC_|LANELET2_|STEER_|MIN_TRACK)' | sort | tr '\n' ' ')"
     (cd "${ZOO_ROOT}" && git rev-parse HEAD 2>/dev/null || true)
 } > "${OUT}/run_info.txt"
 cat "${OUT}/run_info.txt"
