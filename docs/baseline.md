@@ -414,3 +414,26 @@
 - 地図の線と actor の位置のずれ（`traffic.geom_offsets_m`）: 停止標識 −3.3〜+2.0 m、信号 −3〜−11 m（Town07 が −7〜−11 m）
 - 停止位置の誤差は、止まったあとに動けなくなる例と追従器の衝突が多く、意味のある比較にならないので出していない
 - 次の候補: START_IGNORE を信号だけにし、出発地点の停止標識は「前に出て標識の 4 m 以内で止まり直す」扱いにする（停止標識違反 3 件ぶん）。lqr・acados は C3a のあとで取り直す
+
+## C3a 追従器の重みと目標点ゲート / C4 出発地点の停止標識（uniad_tiny）— 2026-12-11
+- commit: 628de10（agent/C3a-C4-runs = agent/C3a-tracker-gap 5b6a5e7 + agent/C4-start-stopsign fce6490）。B2D_IMAGE=b2dzoo-acados:latest、CARLA Epic
+- コマンド: `logs/agent/c3a_runs.sh`（10:10 の電源断のあと `c3a_runs_resume.sh` で RESUME）→ `make b2d-compare`
+- 原因の分析（GPU なし）: `scripts/c3a_tracker_gap.py`（pid の経路から外れた時刻とその時の操舵）、`scripts/c3a_replay.py`（記録したフレームを追従器に通し直す）、図 `docs/figures/c3a_divergence.png`（`scripts/c3a_plot_divergence.py`）。B2D の PID はルートの目標点のほうが角度が小さいとき目標点に向けて操舵する（use_target_to_aim）。追従器は計画だけを追い、既定の重みでは操舵が pid の 5〜10 倍強い（pid の |steer| 平均 0.06 に対し lqr 0.29、acados 0.61）
+
+| 制御 | 設定 | ルート | DS | RC | 停止標識違反 | 赤信号違反 | 打ち切り | 衝突 |
+|---|---|---|---|---|---|---|---|---|
+| pid | — | c3a4 | 71.5 | 87.6 | | | | |
+| lqr | 既定の重み | c3a4 | 4.2 | 23.2 | | | | |
+| lqr | Q=1,1,1,1 R=0.1,100 | c3a4 | **41.9** | 50.4 | | | | |
+| acados | 既定の重み | c3a4 | 5.2 | 25.0 | | | | |
+| acados | W=1,1,0.5,2,0.1,50 | c3a4 | 5.3 | 59.8 | | | | |
+| pid | — | stopline10 | 33.1 | 61.6 | 4 | 1 | 5 | 10 |
+| lqr | 既定の重み | stopline10 | 4.7 | 28.1 | 1 | 0 | 10 | 22 |
+| lqr | 目標点ゲート | stopline10 | 35.0 | 63.9 | 4 | 1 | 5 | 7 |
+| acados | 既定の重み | stopline10 | 4.8 | 22.1 | 4 | 0 | 7 | 13 |
+| acados | 目標点ゲート | stopline10 | **37.9** | **68.0** | 4 | 1 | 5 | 6 |
+| pid | lanelet2 + START_IGNORE（信号・停止標識とも無視） | stopline10 | **48.9** | **79.9** | 4 | 2 | 3 | 8 |
+| pid | lanelet2 + 信号は無視・停止標識は 2 m 保留、停止の判定 3.5 m | stopline10 | 38.6 | 62.5 | **1** | 2 | 5 | 9 |
+
+- c3a4 は 2416・3904・25975・3905（`closedloop/routes/c3a4.txt`）。c3a4 の pid・既定の重みの値は C4 の stopline10 の run の同じ 4 ルートの平均
+- 読み方: 目標点ゲートを入れると lqr・acados とも pid 並み以上（ゲートが効いたのは追従したティックの 33〜34 %）。重みの調整は lqr には効く（4.2 → 41.9）が acados は DS が上がらない（完走率だけ上がる。C9）。停止標識を保留にすると 3904・3905 は違反なしで DS 100 になったが、2416・3189・27529 では止まったあと uniad_tiny が再発進せず DS が下がった
