@@ -383,7 +383,10 @@ class Lanelet2Traffic:
                 "start_ignore": self.start_ignore,
                 "start_ignored": sorted("%s:%s" % k for k in (self.start_ignored or ())),
                 "start_deferred": self.start_deferred_done + sorted("%s:%s" % k for k in self.start_deferred),
+                "start_defer": self.start_defer, "lookahead": self.lookahead,
                 "stop_near": self.stop_near, "restart": self.restart,
+                "restart_v": self.restart_v, "restart_dist": self.restart_dist,
+                "restart_s": self.restart_s, "restart_min_plan": self.restart_min_plan,
                 "lanelet2_commit": (self.index or {}).get("meta", {}).get("lanelet2_commit")
                 if self._town else None}
 
