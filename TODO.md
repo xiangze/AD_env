@@ -122,7 +122,7 @@
   - 2026-12-16 12:58 確認の run 終了（TAG=uniad_tiny_pid_c4stop2b_{r_1,r_2,r_3,ra_1,ra_2,ra_3b}。ra_3 は CUDA のメモリ不足で無効、ra_3b で回し直し）: 2416 は 6/6 本で DS 100。接近の補助は 27529 の 2 本で動作を確認（約 20 m 手前で止まったあと線まで進み、制約が解けて通過）。27529 の平均は r が DS 16.1・RC 92.4、ra が DS 22.3・RC 67.6 で、点数の改善は確認できない。残り: 標識のあとの右折での衝突と車線外れ（補助のない run でも起きる）。詳細は docs/baseline.md
   - 2026-12-16 18:14 lqr・acados の run 終了（ゲート + lanelet2 + 再発進、TAG=uniad_tiny_{lqr,acados}_stopline10_l2r_gate_c4、各 10/10）: lqr DS 35.0 → 50.8・RC 63.9 → 81.8、acados DS 37.9 → 39.0・RC 68.0 → 64.4、停止標識違反はどちらも 4 → 0。見つかった不具合: acados の 3905 は左折で対向車線に入り、対向車向けの停止標識で止まり続けた。詳細は docs/baseline.md
   - 2026-12-16 修正: 自車が車線と逆向きなら停止標識を対象外にする（RunningStopTest と同じ -0.17）。テスト 1 件追加、`make lanelet2-test` 84 件
-  - 実行中: `logs/agent/c4_oncoming.sh`（人間の承認済み。acados、ROUTES=c4stop4（2416・3904・3905・27529）、TARGET_GATE=1・TRAFFIC=lanelet2・TRAFFIC_RESTART=1、TAG=uniad_tiny_acados_c4stop4_l2r_gate）開始 12-16 19:30
+  - 2026-12-16 20:15 確認の run 終了（acados、c4stop4、TAG=uniad_tiny_acados_c4stop4_l2r_gate、4/4）: 3905 は対向車線の標識で止まらなくなった（除外 55 ティック、RC 41.3 → 59.6）が、そのまま対向車線側で車 2 台と衝突して DS 41.3 → 18.1。停止標識違反 0。27529 は線の約 20 m 手前で計画が 0 になり RC 0（接近の補助は無効）。残り: acados が左折で内側に入り対向車線に乗る（C9）。詳細は docs/baseline.md
   - 2026-12-08 23:02 中断（未実行）: コンテナを起動できない。ホストの NVIDIA ドライバが 580.178.04 → 580.196.07 に自動更新され、読み込まれているカーネルモジュール（580.178.04）と食い違っている（`Driver/library version mismatch`）。ホストの再起動が要る。再起動後に `logs/agent/c4_stopline10.sh` をそのまま流せばよい（worktree から動かすので `COMPOSE_PROJECT_NAME=adenv` で既存の b2d-zoo / b2d-hydranext を作り直す）
 
 - [ ] C5 BEVFormer の TensorRT 化
