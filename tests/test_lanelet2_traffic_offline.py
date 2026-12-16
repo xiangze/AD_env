@@ -455,3 +455,30 @@ def test_assist_takes_the_branch_of_the_route(town01):
         checked += 1
         assert len(picked) == len(nxt), lid            # the plans themselves differ by branch
     assert checked >= 5 and tr.stats()["route_points"] > 0
+
+
+def test_stop_sign_of_the_oncoming_lane_is_ignored(town01):
+    """Route 3905 (acados, 2026-12-16): the ego cut a turn into the oncoming lane, whose stop sign
+    then held it for the rest of the route. RunningStopTest ignores signs in that case."""
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    sid, line, ego, fwd, lid = _approach(index, cmap, back=12.0)
+    _CDP.actors = _Actors([])
+    own = ego - 6.0 * fwd                              # a stop line across the ego's lane, 6 m behind it
+    half = 0.5 * (line[1] - line[0])
+    synthetic = np.array([own - half, own + half])
+    for heading, held in ((fwd, False), (-fwd, False)):
+        tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, start_ignore=0.0)
+        tr._ensure_town()
+        tr._stop_lines = lambda l: [("STOP_SIGN", "x", synthetic)]
+        _set_ego(ego, heading)
+        _, info = tr.constrain(_plan(), 3.0, 0.5)
+        assert info["constrained"] == held, heading
+    assert tr.stats()["counts"]["stop_sign_oncoming"] == 1
+    # the same line ahead of an ego driving with its lane still applies
+    tr = l2t.Lanelet2Traffic(maps, geom="lanelet2", speed_limit=False, start_ignore=0.0)
+    tr._ensure_town()
+    tr._stop_lines = lambda l: [("STOP_SIGN", "x", synthetic + 12.0 * fwd)]
+    _set_ego(ego, fwd)
+    _, info = tr.constrain(_plan(), 3.0, 0.5)
+    assert info["stop_kind"] == "STOP_SIGN" and tr.stats()["counts"]["stop_sign_oncoming"] == 0

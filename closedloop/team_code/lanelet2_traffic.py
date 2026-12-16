@@ -41,6 +41,10 @@ It was 3.5 until 2026-12-15: the B2D PID brakes once the plan asks for < 0.4 m/s
 creeps to a halt ~1.6 m before the stop point (2.0 m margin) = 3.6 m from the line, and on route
 27529 the sign stayed active for the rest of the route although RunningStopTest had counted the stop.
 
+Stop signs are ignored while the ego drives against the lane it is matched to (heading . lane
+direction < -0.17, as in RunningStopTest): on route 3905 acados cut the turn into the oncoming lane
+and was held by that lane's sign until the route ended (2026-12-16). Ticks: counts.stop_sign_oncoming.
+
 Restart (B2D_TRAFFIC_RESTART=1, default off): after a stop sign is released, uniad_tiny sometimes
 keeps planning all-zero waypoints and never drives off (route 2416, 2026-12-11). restart_plan()
 then returns a plan along the leaderboard's dense route (lane centres ~1 m apart, handed over by
@@ -116,7 +120,8 @@ class Lanelet2Traffic:
         self._town = None
         self.counts = {"ticks": 0, "no_lanelet": 0, "constrained": 0, "stop_active": 0,
                        "stop_tl": 0, "stop_sign": 0, "speed_capped": 0, "tl_no_actor": 0,
-                       "errors": 0, "start_ignored": 0, "start_deferred": 0}
+                       "errors": 0, "start_ignored": 0, "start_deferred": 0,
+                       "stop_sign_oncoming": 0}
         if restart:
             self.counts.update(restart=0, restart_events=0)
         if approach:
@@ -274,6 +279,14 @@ class Lanelet2Traffic:
             self._spawn_xy = ego_xy.copy()
         for k in self.start_ignored:
             cands.pop(k, None)
+        # driving against the lane the ego is matched to (in the oncoming lane): its stop signs are
+        # not the ego's. Same test as the leaderboard's RunningStopTest (100 deg).
+        lane = wp.transform.get_forward_vector()
+        if math.cos(yaw) * lane.x - math.sin(yaw) * lane.y < -0.17:
+            oncoming = [k for k in cands if k[0] == "STOP_SIGN"]
+            self.counts["stop_sign_oncoming"] += int(bool(oncoming))
+            for k in oncoming:
+                cands.pop(k)
         if self.start_deferred:
             if float(np.linalg.norm(ego_xy - self._spawn_xy)) < self.start_defer:
                 for k in self.start_deferred:

@@ -1,0 +1,5 @@
+# C4 stop-sign check: stopline10 routes where a stop sign constrains the ego
+2416   # Town12
+3904   # Town13
+3905   # Town13, acados was held by the oncoming lane's sign (2026-12-16)
+27529  # Town04
