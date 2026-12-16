@@ -30,6 +30,10 @@ What it changes on top of the upstream team_code agents:
    velo_update) they found no free memory next to CARLA and failed with
    CUSOLVER_STATUS_INTERNAL_ERROR. Output-neutral: the same handles, just created earlier.
 
+6. Route for the traffic provider (C4): the leaderboard's dense route (set_global_plan, called before
+   setup) goes to Lanelet2Traffic.set_route(), which the restart / approach plans follow at branches.
+   The planner's own inputs are unchanged.
+
 Usage (see ad_uniad_agent.py etc.):
     class ADUniadAgent(ADAgentMixin, UniadAgent): pass
 """
@@ -120,9 +124,15 @@ def _atomic_json(path, obj):
 
 
 class ADAgentMixin:
+    def set_global_plan(self, global_plan_gps, global_plan_world_coord):
+        super().set_global_plan(global_plan_gps, global_plan_world_coord)
+        self._ad_route = list(global_plan_world_coord)      # before the base class downsamples it
+
     def setup(self, path_to_conf_file):
         super().setup(path_to_conf_file)
         self.pidcontroller = make_tracker_from_env()
+        if self.pidcontroller.traffic is not None:
+            self.pidcontroller.traffic.set_route(getattr(self, "_ad_route", None))
         self._ad_save_images = os.environ.get("B2D_SAVE_IMAGES", "0") == "1"
         self._ad_metric_flush = max(1, int(os.environ.get("B2D_METRIC_FLUSH_STEPS", "100")))
         warmed = warm_up_cuda_libraries()

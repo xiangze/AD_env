@@ -84,29 +84,40 @@ def simulate(a):
                                  carla.Rotation(yaw=float(-math.degrees(yaw))))
     d = route_dir(a.eval, a.rest_run)
     P = load_poses(d)
-    # the route's next target point, as recorded while standing there (ego frame -> map)
-    right, ahead = json.load(open(os.path.join(d, "meta", "0030.json")))["target"]
     x, y, yaw = P[300]
-    goal = np.array([x + math.cos(yaw) * ahead + math.sin(yaw) * right,
-                     y + math.sin(yaw) * ahead - math.cos(yaw) * right])
     tr = Lanelet2Traffic(a.maps, restart=True, approach=True)
+    # the dense route as the leaderboard builds it (route_manipulation.interpolate_trajectory)
+    from agents.navigation.global_route_planner import GlobalRoutePlanner
+    sys.path.insert(0, HERE)
+    from c3a_plot_divergence import route_info
+    key = route_info(os.path.join(a.eval, "routes", "stopline10.xml"), ROUTE)[1]
+    key = [carla.Location(x=float(q[0]), y=float(-q[1]), z=0.0) for q in key]
+    grp = GlobalRoutePlanner(cmap, 1.0)
+    dense = [(w.transform, o) for p, q in zip(key[:-1], key[1:]) for w, o in grp.trace_route(p, q)]
+    tr.set_route(dense)
+    # the agent's target point: route points where the road option changes (downsample_route), the
+    # next one once the ego is within 4 m (Bench2DriveZoo RoutePlanner(4.0, 50.0))
+    goals = [np.array([w.location.x, -w.location.y]) for k, (w, o) in enumerate(dense)
+             if k == len(dense) - 1 or (k and o != dense[k - 1][1])]
     trk = TrajectoryTracker(controller="pid", traffic=tr)
     pose(*P[0])                                      # spawn point: nothing near the start
     tr.constrain(np.zeros((6, 2)), 0.0, 0.5)
     v, rec = 0.0, []
     for _ in range(int(a.seconds / DT)):
         pose(x, y, yaw)
-        g = goal - [x, y]
+        while len(goals) > 1 and np.linalg.norm(goals[0] - [x, y]) < 4.0:
+            goals.pop(0)
+        g = goals[0] - [x, y]
         tgt = np.array([math.sin(yaw) * g[0] - math.cos(yaw) * g[1], math.cos(yaw) * g[0] + math.sin(yaw) * g[1]])
         steer, thr, brk, m = trk.control_pid(np.zeros((6, 2)), np.array(v), tgt)
         kind = "approach" if m.get("approach") else "restart" if m.get("restart") else None
         rec.append({"x": float(x), "y": float(y), "yaw": float(yaw), "v": float(v), "assist": kind,
-                    "released": bool(tr.latch.cleared()),
+                    "goal": goals[0].tolist(), "released": bool(tr.latch.cleared()),
                     "plan": [list(map(float, m["wp_%d" % k])) for k in (1, 2, 3, 4)] if kind else []})
         v = max(0.0, v + (-6.0 if brk else 3.0 * float(thr) - 0.3) * DT)
         yaw -= v * math.tan(float(steer) * trk.steer_gain) / trk.L * DT
         x, y = x + v * math.cos(yaw) * DT, y + v * math.sin(yaw) * DT
-    json.dump({"rec": rec, "stats": tr.stats()}, open(a.simulate, "w"))
+    json.dump({"rec": rec, "route": tr.route.tolist(), "stats": tr.stats()}, open(a.simulate, "w"))
     print(json.dumps(tr.stats()["counts"]), tr.geom_offsets)
 
 
@@ -131,7 +142,7 @@ def draw(a):
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch, Polygon, Rectangle
     sys.path.insert(0, HERE)
-    from c3a_plot_divergence import load_lanes, route_info
+    from c3a_plot_divergence import load_lanes
     for fam in ("Noto Sans CJK JP", "Noto Sans CJK TC", "IPAexGothic"):
         if any(fam in f.name for f in font_manager.fontManager.ttflist):
             plt.rcParams["font.family"] = fam
@@ -146,9 +157,8 @@ def draw(a):
     lanes = [(t, uv(p)) for t, p in load_lanes(os.path.join(a.maps, TOWN + ".osm"),
                                                (c[0] - 40, c[0] + 40, c[1] - 40, c[1] + 40))]
     lu = uv(line)
-    route = uv(route_info(os.path.join(a.eval, "routes", "stopline10.xml"), ROUTE)[1])
-
     sim = json.load(open(a.sim))
+    route = uv(sim["route"])
     S = sim["rec"]
     for i, r in enumerate(S):
         r["t"] = i * DT
@@ -192,10 +202,6 @@ def draw(a):
             ax.plot(lu[:, 0], lu[:, 1], color=INK if active else MUTED, lw=4 if active else 2,
                     ls="-" if active else (0, (2, 1.5)), solid_capstyle="butt", zorder=3)
             ax.plot(route[:, 0], route[:, 1], color="#00b894", lw=2.5, ls=(0, (3, 2)), zorder=2)
-            if k == 0 and j == 3:
-                ax.text(0.97, 0.985, "ルートは右折だが、\n補助は左の道を選んだ（不具合）", transform=ax.transAxes,
-                        fontsize=9.5, color=INK, ha="right", va="top", zorder=9,
-                        bbox=dict(boxstyle="round,pad=0.3", fc="white", ec=INK))
             n = int(round(r["t"] / DT)) + 1
             ax.plot(trail[:n, 0], trail[:n, 1], color=MUTED, lw=1.5, zorder=2)
             co, si = math.cos(r["yaw"]), math.sin(r["yaw"])
@@ -230,7 +236,7 @@ def draw(a):
         axes[k, 0].set_ylabel("停止線からの距離 [m]（進行方向が上）", color=MUTED, fontsize=9)
     h = [Line2D([], [], color=AST, marker="o", mec="white", ms=8, lw=2, label="補助の計画（2 秒先まで）"),
          Line2D([], [], color=OWN, marker="o", mec="white", ms=8, lw=2, label="uniad_tiny の計画（2 秒先まで）"),
-         Line2D([], [], color="#00b894", lw=2.5, ls=(0, (3, 2)), label="ルート（経由点を直線で結ぶ）"),
+         Line2D([], [], color="#00b894", lw=2.5, ls=(0, (3, 2)), label="ルート"),
          Line2D([], [], color=INK, lw=4, label="停止線（制約あり）"),
          Line2D([], [], color=MUTED, lw=2, ls=(0, (2, 1.5)), label="停止線（解けた）"),
          Patch(color="#ececec", label="止まったとみなす範囲（線から 3.9 m）"),

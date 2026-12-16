@@ -43,8 +43,11 @@ creeps to a halt ~1.6 m before the stop point (2.0 m margin) = 3.6 m from the li
 
 Restart (B2D_TRAFFIC_RESTART=1, default off): after a stop sign is released, uniad_tiny sometimes
 keeps planning all-zero waypoints and never drives off (route 2416, 2026-12-11). restart_plan()
-then returns a plan along the Lanelet2 centre line (at each branch the successor that ends closest
-to the route's target point) at B2D_TRAFFIC_RESTART_V m/s (default 2), used instead of the agent's
+then returns a plan along the leaderboard's dense route (lane centres ~1 m apart, handed over by
+ADAgentMixin through set_route()). More than 3 m off the route, or without one, it follows the
+Lanelet2 centre line from the ego's lanelet, at each branch the successor closest to the route (no
+route: to the target point). Lanelets alone took the wrong turn on route 27529 (2026-12-16): the
+target was a few metres ahead, and inside a junction the ego's lanelet is ambiguous. The plan runs at B2D_TRAFFIC_RESTART_V m/s (default 2), used instead of the agent's
 plan while the agent's plan is shorter than 1 m, for at most B2D_TRAFFIC_RESTART_DIST m (default
 10) / B2D_TRAFFIC_RESTART_S s (default 20) after the release. It is still constrained like any plan
 (lights, next stop sign). It does not see other road users: the zero plan may have been the agent
@@ -53,9 +56,9 @@ yielding. Counted in stats()["counts"]["restart"] (ticks) / ["restart_events"].
 Approach (B2D_TRAFFIC_APPROACH=1, default off): uniad_tiny can also come to rest short of the latch
 radius (route 27529, 2026-12-16: 7.4 m before the line), where the sign is never released and the
 restart never begins. Once the ego has stood still for 1 s with an active stop sign between
-stop_near and B2D_TRAFFIC_APPROACH_RANGE m (default 15) ahead, restart_plan() returns the same
+stop_near and B2D_TRAFFIC_APPROACH_RANGE m (default 25) ahead, restart_plan() returns the same
 lane-following plan at B2D_TRAFFIC_APPROACH_V m/s (default 1) while the agent's plan is shorter than
-1 m, for at most B2D_TRAFFIC_APPROACH_S s (default 20) per sign. The stop itself stays constrained.
+1 m, for at most B2D_TRAFFIC_APPROACH_S s (default 30) per sign. The stop itself stays constrained.
 1 m/s, not 2: the PID brakes when the points after the first span < 1 m, i.e. 4.0 m from the line
 at 2 m/s (outside the latch) but 3.5 m at 1 m/s. Like the restart it does not see other road users.
 Counted in ["approach"] (ticks) / ["approach_events"].
@@ -99,7 +102,7 @@ class Lanelet2Traffic:
                  stop_near: Optional[float] = None, restart: bool = False,
                  restart_v: float = 2.0, restart_dist: float = 10.0, restart_s: float = 20.0,
                  restart_min_plan: float = 1.0, approach: bool = False, approach_v: float = 1.0,
-                 approach_range: float = 15.0, approach_s: float = 20.0, approach_wait: float = 1.0):
+                 approach_range: float = 25.0, approach_s: float = 30.0, approach_wait: float = 1.0):
         if geom not in ("actor", "lanelet2"):
             raise ValueError(f"B2D_TRAFFIC_GEOM must be actor or lanelet2: {geom}")
         self.maps_dir = maps_dir
@@ -139,6 +142,7 @@ class Lanelet2Traffic:
         self._still_s = 0.0                           # standing still before an active stop sign
         self._approach_used: Dict[str, float] = {}    # seconds of approach per stop sign
         self.assist: Optional[str] = None             # what the last restart_plan() returned
+        self.route: Optional[np.ndarray] = None       # dense route (n, 2), map frame
 
     # ------------------------------------------------------------------ per town
     def _ensure_town(self):
@@ -365,9 +369,36 @@ class Lanelet2Traffic:
             self._centre[lid] = np.array([[p.x, p.y] for p in self.lmap.laneletLayer[lid].centerline])
         return self._centre[lid]
 
+    def set_route(self, plan) -> None:
+        """plan: the leaderboard's dense route [(carla.Transform, RoadOption), ...], ~1 m apart."""
+        if not plan:
+            self.route = None
+            return
+        p = np.array([_rh(tf.location) for tf, _ in plan])
+        keep = np.r_[True, np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-3]     # joints come twice
+        self.route = p[keep] if keep.sum() > 1 else None
+
+    @staticmethod
+    def _project(path: np.ndarray, ego_xy: np.ndarray, heading=None) -> Tuple[float, float]:
+        """(arc length, distance) of the ego's nearest point on the path; with `heading` (unit
+        vector) only segments that run the ego's way count (a route may cross or pass itself)."""
+        a, ab = path[:-1], np.diff(path, axis=0)
+        t = np.clip(np.einsum("ij,ij->i", ego_xy - a, ab) / np.maximum(np.einsum("ij,ij->i", ab, ab), 1e-12), 0.0, 1.0)
+        dist = np.linalg.norm(a + t[:, None] * ab - ego_xy, axis=1)
+        if heading is not None:
+            dist = np.where(ab @ heading > 0.0, dist, np.inf)
+        k = int(np.argmin(dist))
+        return float(arc_length(path)[k] + t[k] * np.linalg.norm(ab[k])), float(dist[k])
+
     def _route_path(self, lid: int, goal_xy: np.ndarray, length: float) -> np.ndarray:
         """Centre line from the start of `lid` on, at least `length` m past its start; at a branch
-        the successor whose centre line ends closest to goal_xy (map frame)."""
+        the successor with the smallest mean distance to the route (no route: the one whose centre
+        line ends closest to goal_xy, map frame)."""
+        def off_route(n):
+            c = self._centreline(n)
+            if self.route is None:
+                return float(np.linalg.norm(c[-1] - goal_xy))
+            return float(np.linalg.norm(c[:, None] - self.route[None], axis=2).min(axis=1).mean())
         pts = [self._centreline(lid)]
         total = float(np.sum(np.hypot(*np.diff(pts[0], axis=0).T)))
         cur, seen = lid, {lid}
@@ -375,7 +406,7 @@ class Lanelet2Traffic:
             nxt = [n for n in self._following(cur) if n not in seen]
             if not nxt:
                 break
-            cur = min(nxt, key=lambda n: float(np.linalg.norm(self._centreline(n)[-1] - goal_xy)))
+            cur = min(nxt, key=off_route)
             seen.add(cur)
             c = self._centreline(cur)
             pts.append(c[1:] if np.linalg.norm(c[0] - pts[-1][-1]) < 0.5 else c)
@@ -401,25 +432,22 @@ class Lanelet2Traffic:
         tf = hero.get_transform()
         ego_xy = _rh(tf.location)
         yaw = -math.radians(tf.rotation.yaw)
-        cwp = self.cmap.get_waypoint(tf.location, project_to_road=True, lane_type=carla.LaneType.Driving)
-        lid = self.k2l.get("%d:%d:%d" % (cwp.road_id, cwp.section_id, cwp.lane_id)) if cwp is not None else None
-        if lid is None:
-            return None
         c, s = math.cos(yaw), math.sin(yaw)
-        tx, ty = b2d_to_mpc(np.asarray(target_b2d, dtype=np.float64).reshape(1, 2))[0]
-        goal = ego_xy + np.array([c * tx - s * ty, s * tx + c * ty])
-        M = len(wp)
-        ds = v_lane * wp_dt * np.arange(1, M + 1)
-        path = self._route_path(lid, goal, ds[-1] + self.length.get(lid, 0.0) + 5.0)
-        # the ego's arc position on the path: projection on the nearest segment
-        a, b = path[:-1], path[1:]
-        ab = b - a
-        t = np.clip(np.einsum("ij,ij->i", ego_xy - a, ab) / np.maximum(np.einsum("ij,ij->i", ab, ab), 1e-12), 0.0, 1.0)
-        proj = a + t[:, None] * ab
-        k = int(np.argmin(np.linalg.norm(proj - ego_xy, axis=1)))
-        sarc = arc_length(path)
-        s0 = sarc[k] + t[k] * float(np.linalg.norm(ab[k]))
-        path = extend_straight(path, max(0.0, s0 + ds[-1] - sarc[-1]) + 1.0)
+        ds = v_lane * wp_dt * np.arange(1, len(wp) + 1)
+        path, s0 = None, 0.0
+        if self.route is not None:
+            s0, off = self._project(self.route, ego_xy, np.array([c, s]))
+            path = self.route if off <= 3.0 else None
+        if path is None:                                  # no route here: the ego's lane
+            cwp = self.cmap.get_waypoint(tf.location, project_to_road=True, lane_type=carla.LaneType.Driving)
+            lid = self.k2l.get("%d:%d:%d" % (cwp.road_id, cwp.section_id, cwp.lane_id)) if cwp is not None else None
+            if lid is None:
+                return None
+            tx, ty = b2d_to_mpc(np.asarray(target_b2d, dtype=np.float64).reshape(1, 2))[0]
+            goal = ego_xy + np.array([c * tx - s * ty, s * tx + c * ty])
+            path = self._route_path(lid, goal, ds[-1] + self.length.get(lid, 0.0) + 5.0)
+            s0, _ = self._project(path, ego_xy)
+        path = extend_straight(path, max(0.0, s0 + ds[-1] - arc_length(path)[-1]) + 1.0)
         sarc = arc_length(path)
         q = np.column_stack([np.interp(s0 + ds, sarc, path[:, 0]), np.interp(s0 + ds, sarc, path[:, 1])])
         self.counts[kind] += 1
@@ -441,6 +469,7 @@ class Lanelet2Traffic:
                 "approach": self.approach, "approach_v": self.approach_v,
                 "approach_range": self.approach_range, "approach_s": self.approach_s,
                 "approach_wait": self.approach_wait,
+                "route_points": 0 if self.route is None else len(self.route),
                 "lanelet2_commit": (self.index or {}).get("meta", {}).get("lanelet2_commit")
                 if self._town else None}
 
@@ -471,6 +500,6 @@ def make_traffic_from_env():
         restart_s=float(env("B2D_TRAFFIC_RESTART_S", "20")),
         approach=env("B2D_TRAFFIC_APPROACH", "0") == "1",
         approach_v=float(env("B2D_TRAFFIC_APPROACH_V", "1.0")),
-        approach_range=float(env("B2D_TRAFFIC_APPROACH_RANGE", "15")),
-        approach_s=float(env("B2D_TRAFFIC_APPROACH_S", "20")),
+        approach_range=float(env("B2D_TRAFFIC_APPROACH_RANGE", "25")),
+        approach_s=float(env("B2D_TRAFFIC_APPROACH_S", "30")),
     )

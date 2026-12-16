@@ -408,6 +408,50 @@ def test_approach_needs_a_resting_plan_and_gives_up(town01):
     assert tr.restart_plan(_plan(), target, 0.5) is None       # the agent wants to move: its plan
     rp = tr.restart_plan(zero, target, 0.5)
     assert np.allclose(rp[:, 1], 0.5 * np.arange(1, 7), atol=0.1) and tr.assist == "approach"
-    for _ in range(402):                                       # blocked for 20 s: give up
+    for _ in range(602):                                       # blocked for 30 s: give up
         tr.constrain(zero, 0.0, 0.5)
     assert tr.restart_plan(zero, target, 0.5) is None and tr.assist is None
+
+
+def test_assist_takes_the_branch_of_the_route(town01):
+    """Route 27529 (2026-12-16): the target point 3 m ahead said nothing about the turn."""
+    import lanelet2_traffic as l2t
+    maps, cmap, index = town01
+    _CDP.actors = _Actors([])
+    # 6 m/s: the plan reaches 15 m into the junction, where the branches have separated
+    tr = l2t.Lanelet2Traffic(maps, geom="actor", speed_limit=False, restart=True, restart_v=6.0)
+    tr._ensure_town()
+    zero, target, checked = np.zeros((6, 2)), np.array([0.0, 3.0]), 0
+    for lid in sorted(tr.length):
+        nxt = tr._following(lid)
+        c = tr._centreline(lid)
+        if len(nxt) < 2 or tr.length[lid] < 10.0:
+            continue
+        fwd = (c[-1] - c[-2]) / np.linalg.norm(c[-1] - c[-2])
+        picked = set()
+        for n in nxt:
+            pts = np.vstack([c, tr._centreline(n)])
+            tr.set_route([(carla.Transform(carla.Location(x=float(x), y=float(-y))), None) for x, y in pts])
+            _set_ego(c[-1] - 3.0 * fwd, fwd)
+            path = tr._route_path(lid, c[-1], tr.length[lid] + 10.0)
+            end = tr._centreline(n)[-1]
+            assert np.linalg.norm(path - end, axis=1).min() < 0.1, (lid, n)
+            tr._restart_from = [c[-1], 0.0]
+            rp = tr.restart_plan(zero, target, 0.5)
+            picked.add(tuple(np.round(rp[-1], 1)))
+            # inside the junction (overlapping lanes) the plan still follows the route: drive it at 2 m/s
+            tr.restart_v = 2.0
+            pos, yaw = c[-1] - 3.0 * fwd, math.atan2(fwd[1], fwd[0])
+            for _ in range(int((3.0 + 0.8 * tr.length[n]) / 1.0)):
+                h = np.array([math.cos(yaw), math.sin(yaw)])
+                _set_ego(pos, h)
+                tr._restart_from = [pos, 0.0]
+                x, y = tr.restart_plan(zero, target, 0.5)[0]       # B2D frame: right, forward
+                step = y * h + x * np.array([h[1], -h[0]])
+                pos, yaw = pos + step, math.atan2(step[1], step[0])
+                assert np.linalg.norm(tr.route - pos, axis=1).min() < 1.0, (lid, n)
+            assert np.linalg.norm(pos - end) < 0.2 * tr.length[n] + 2.0, (lid, n)
+            tr.restart_v = 6.0
+        checked += 1
+        assert len(picked) == len(nxt), lid            # the plans themselves differ by branch
+    assert checked >= 5 and tr.stats()["route_points"] > 0
