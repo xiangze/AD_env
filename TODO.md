@@ -155,3 +155,209 @@
   - 内容: 開ループの代用指標（`scripts/c3a_replay.py`）と閉ループの軌跡（`scripts/c3a_plot_divergence.py`、`scripts/c3a_tracker_gap.py`）で lqr と acados の違いを切り分ける。候補: (1) 時間格子（acados は dt 0.1 s × N 20 = 2 s、計画は 3 s）と参照の補間、(2) 操舵の状態として渡す `_prev_steer`（レート制限後の値）と MPC 内の steer_rate、(3) SQP_RTI 1 反復での解の質（反復回数を増やす）、(4) `cost_set` で実行時に変えた重みが効いているか（重みを変えた解の差を単体テストで確認）、(5) 縦方向（pid のまま）との相互作用
   - 完了条件: 原因と直し方を docs/baseline.md に書き、c3a4 で acados の DS が調整後の lqr と同程度（40 前後）になるか、ならない理由が説明できる
   - 懸念: 閉ループ 1 本（c3a4）が約 1.5 h、stopline10 が約 4 h。同じ設定でも DS は揺れる。run の数は着手前に人間と決める（**run の計画を書いて止まる**）
+
+
+
+ブランチ: `rl-posttraining`（master c6ad4fc から分岐）
+目的: LLM/VLM の RL で指摘されている問題（1 ビット報酬、信用割り当て、エントロピー崩壊と pass@k の壁、
+グッドハート、固定目標、VLM の「考えるほど見なくなる」）が、E2E 自動運転の RL 事後学習
+（WorldEngine: SimEngine 3DGS 閉ループ + AlgEngine R2SE/HydraMDP）でも起きるかを測り、改善策の効果を確かめる。
+
+作業規約は **`AGENTS.md` が優先**。この TODO はそれに従う前提で書いてある。特に:
+
+- submodule（`WorldEngine/` ほか）は直接編集しない。AlgEngine / SimEngine への変更は
+  **`docker/worldengine/patches/` のパッチスクリプト**にし、`Dockerfile.algengine` / `Dockerfile.simengine` から当てる
+  （`docker/b2dzoo/patches/` と同じ方式）。
+- 評価結果は **runs/ 契約**に載せる（`mode=sim`）。成否は `metrics.json` / `compare.json` と終了コード 0/1/2/3 で判断する。
+- 新しい指標は snake_case で `runs/README.md` の標準名の表に足し、許容幅を `runs/baselines/thresholds.json` の `by_mode.sim` に足す。
+- 既存ターゲット（`rollout`, `train-rl`, `extract-rare`, `eval-openloop`, `eval-worldengine-closedloop`）は**変えない**。
+  新しいターゲットは `Makefile.rl` に置き、名前は `rl-*` で始める（AGENTS.md 第 3 節 7）。
+- **人間の承認が要る操作**（AGENTS.md 第 3 節 2）: イメージ再ビルド、WorldEngine データ（HF/ModelScope、数百 GB）のダウンロード、
+  RL 学習・ロールアウトの本実行、GCP/Vertex AI への投入、`runs/baselines/` の更新。各項目の「承認」欄に明記した。
+- 既存の作業（`video_eval/`、`closedloop/`、`e2e_mpc_bridge/`、runs/ の B2D 経路）とはファイルを分ける。
+  F6 で CARLA を使う部分だけが `tools/runs/ingest_b2d.py` の既存経路を**呼び出す**（変更はしない）。
+
+## 前提：今のパイプラインの性質（設計の出発点）
+
+- `make rollout → export → train-rl` は**1 回だけのバッチ処理**（`EpochBasedRunner` 8 エポック）で、オンポリシーの反復ではない。
+  そのため、エントロピー崩壊・RL's Razor・pass@k の縮小は今のままでは原理的に再現できない → F1 が最優先。
+- AlgEngine の RL は KL 正則化つき（行動正則化型）、報酬は PDMS 系の密な整形報酬、HydraMDP 設定は PG=0.01・**entropy=0**。
+- 計画器は 8192 アンカーの語彙（`test_8192_kmeans.npy`）を採点して選ぶ方式。各フレームはほぼ 1 ステップのバンディットで、
+  信用割り当て問題は**複数ステップの閉ループ＋エピソード報酬**のときにだけ現れる。
+- 既存ターゲットは GPU 8 枚前提（`train-rl` の `8`）。AGENTS.md の環境前提は **RTX 3080 Ti 12GB × 1**。
+  単一 GPU では「BEV を固定して計画ヘッドだけを学習」「軽い計画器」「場面数・k を絞る」縮小版から始める。
+- 反応型エージェントは今は IDM のみ（上流の Behavior World Model は未公開）。
+
+## P0. 前提作業（F1〜F10 すべての土台）
+
+- [ ] **P0-1** WorldEngine 閉ループ評価を runs/ に載せる: `tools/runs/ingest_we.py`
+  （SimEngine の結果 → `metrics.json`（`mode=sim`, `benchmark=worldengine/<split>/<NR|R>`）+ `failures.jsonl`）。
+  `failures.jsonl` の kind: `collision`, `off_road`, `low_progress`, `freeze`, `aggressive_cutin`（F6 で追加）。
+  - テスト: `tests/runs/test_ingest_we.py`（fixture で L0）。`make check` / `make smoke` に組み込む。
+  - 承認: 不要（CPU のみ）。
+- [ ] **P0-2** `Makefile.rl` を作り、`Makefile` から include。共通変数: `RL_SPLIT`（既定 `navtest_failures` = 288 件）、
+  `RL_COMMON_SPLIT`（一般場面 500 件の固定サブセット。新規に作る）、`RL_MODE`（NR|R）、`RL_SEEDS`、`RL_K`、`RL_GPUS`（既定 1）。
+  `make rl-eval CKPT=... ` = 既存の `run_ray_distributed_testing.sh` を呼び → `ingest_we` → `compare` → `report`。
+- [ ] **P0-3** 1 エピソードあたりの時間を測る: `make rl-throughput`（288 件から 10 件、3080 Ti で描画＋推論）。
+  結果を `runs/<id>/metrics.json` の `extra.sec_per_episode` に残す。**以後のすべての計算量見積もりはこの実測値で決める。**
+  - 承認: WorldEngine データのダウンロードとイメージのビルドが済んでいなければ、それが先（要承認）。
+- [ ] **P0-4** `docker/worldengine/patches/` を作り、`Dockerfile.algengine` / `Dockerfile.simengine` に適用ステップを足す
+  （F2〜F5 のフック置き場）。変更したら `environment-and-build.md` を更新。
+
+## F1. オンラインの反復 RL ループ（最優先）
+
+- [ ] `make rl-iter N=5` : rollout（最新 ckpt）→ export → train（短いエポック）→ 再 rollout を N 回。
+  各イテレーションで ckpt とロールアウトを `work_dirs/rl_iter/<exp>/it<k>/` に保存し、各 ckpt で `rl-eval` を走らせて run を作る。
+- [ ] 再開できるようにする（途中のイテレーションから `START=k`）。manifest に `extra.rl_iter=k`、親 run の id を入れる。
+- [ ] 単一 GPU 版: 計画ヘッドだけを学習する設定（BEV エンコーダ固定）をパッチで追加。8 GPU 版は既存設定のまま。
+- 承認: **要**（学習・ロールアウトの本実行）。テストは dry-run（コマンド列の生成だけ）を L0 に。
+
+## F2. 確率的な複数サンプルの閉ループ評価（success@k）
+
+- [ ] SimEngine 側のパッチ: アンカー語彙の採点結果に温度 `RL_TEMP` をかけてサンプリングするモード（既定は従来どおり argmax）。
+- [ ] 同じ場面を k 回（シード違い）走らせ、`tools/rl/passk.py` で集計:
+  指標 `success_at_1`, `success_at_8`, `success_at_16`（, `success_at_64`）、`extra.passk_curve`。
+  不偏推定（n 回中 c 回成功から pass@k を推定する式）を使う。
+- [ ] ベースの success@k で場面を層別（0 / 境界付近 / ほぼ解ける）し、`extra.strata` に保存（F3b・F9 で使う）。
+- テスト: `tests/rl/test_passk.py`（L0）。承認: 本実行は要。
+
+## F3. 方策の診断ログ
+
+- [ ] AlgEngine 側パッチ: 学習中に TensorBoard へ `policy_entropy`（アンカー分布）、`top1_prob`、`n_anchors_used`
+  （バッチ内で選ばれたアンカーの種類数）、`kl_ref`、`grad_norm` とその分散を出す。
+- [ ] 評価時: フレームごとのエントロピーと top-1 確率を `raw/` に保存し、
+  `metrics`: `policy_entropy_mean`, `n_anchors_used`, `kl_ref_rare`, `kl_ref_common` を書く。
+- [ ] ステップごとの報酬の時系列を `artifacts/` に保存（F5 で使う）。
+- 実験（論点 3a）: entropy=0 のまま F1 を回して崩壊するか → Clip-Cov / KL-Cov 相当・エントロピー係数 > 0 と比較。
+
+## F4. 報酬の差し替えと「豊富なフィードバック」
+
+- [ ] 報酬プラグイン `RL_REWARD=binary|pdms|vector|event`（パッチで AlgEngine の報酬計算を差し替え可能に）。
+- [ ] SimEngine から失敗イベントを構造化して出す（時刻、相手エージェント ID、TTC の推移、違反種別）→ `failures.jsonl` にも反映。
+- [ ] 特権つき自己教師の蒸留: 失敗イベント（または正解 BEV）を条件にした計画ヘッドを教師にして蒸留する経路。
+  既存の `distill.py`（教師→生徒の蒸留）の流用を検討する。
+- 実験（論点 1）: 報酬を粗くしたときの学習曲線（ロールアウト数あたりの SR）と、event 蒸留での回復。
+
+## F5. アドバンテージの計算方法の切り替え（信用割り当て）
+
+- [ ] `RL_ADV=episode|step|failure_window`（失敗時刻の前 T ステップに限定）。`RL_ADV_WINDOW` で T を指定。
+- [ ] F3 の勾配分散とサンプル効率で比較。NR（ほぼバンディット）と R（複数ステップ）で差が出るかも見る。
+- テスト: アドバンテージ計算を純関数にして `tests/rl/test_advantage.py`（L0）。
+
+## F6. グッドハート検査（学習報酬とは別の評価器）
+
+- [ ] `make rl-crosseval CKPT=...` : 同じ ckpt を WE-NR / WE-R（IDM）/ NAVSIM v1 PDMS / NAVSIM v2 EPDMS で評価し、
+  run を 1 つずつ作って `tools/rl/crosseval.py` が評価器間のギャップを表にする。
+  NAVSIM は既存の `sparsedrivev2` 系統の評価手順（`sv2-*`）を流用する。
+- [ ] ハッキング検出指標（`tools/rl/hack_detectors.py`、L0 テストつき）:
+  `freeze_rate`（前進量が極端に低いのに成功）、`aggressive_cutin_rate`、`min_ttc_p05`、
+  `nr_r_gap`（反応型の SR − 非反応型の SR。IDM が譲ることへの依存の兆候）。
+- [ ] レンダリング摂動: 新しい視点への移動量を大きくした場合、再構成の品質を落とした場合の SR の低下。
+- [ ] 注意: **CARLA（Bench2Drive）は同じ ckpt の評価器にしない**（WE の UniAD は nuPlan 学習で、差がドメインの違いと混ざる）。
+  CARLA は B2D モデルを使った別系列の追試として、既存の `run-b2d` 経路で扱う。
+
+## F7. 忘却の検査（RL's Razor の再現）
+
+- [ ] 一般場面の固定サブセット（`RL_COMMON_SPLIT`, 500〜1000 件）と nuScenes 開ループ指標で、
+  ベース / レアログ SFT（上流の比較表にある行）/ RL を比較。指標 `pdms_common`, `kl_ref_common`。
+- [ ] 「同じレア場面の精度で揃えたとき、KL と一般場面の劣化はどちらが小さいか」を表にする。
+
+## F8. 実験管理と統計
+
+- [ ] シード、設定のハッシュ、イテレーション番号を manifest に入れる（`runlib new --seed` と `extra`）。
+- [ ] `tools/rl/stats.py`: 同じ場面どうしの対応のある比較（McNemar 検定、場面単位のブートストラップ）。
+  288 件で p≈0.8 なら SR の 95% 信頼区間は約 ±4.6pt。**3 シード以上**を既定にする。
+- [ ] `runs/baselines/thresholds.json` の `by_mode.sim` に新指標の許容幅を足す（値は P0-3 と最初の 3 シードの実測で決める。変更は要相談）。
+
+## F9. カリキュラム・敵対的場面の提案（固定目標の論点、後回し）
+
+- [ ] F2 の層別で「境界付近」の場面を優先的にロールアウトするサンプラ。
+- [ ] 上流の Behavior World Model が公開されたら、敵対的エージェントによる場面生成を検討。それまでは保留。
+
+## F10. VLA（AlpaMayo）で「考えるほど見なくなる」を測る（別系統）
+
+- [ ] `AlpaMayo/mock` で、推論の長さと知覚に関する質問の正答率・視覚トークンへの注意の関係を測る評価スクリプト。
+  runs/ には `mode=open_loop`（必要なら新しい mode を相談）で載せる。
+- [ ] RL まで進むと 10B 級で A100/H100 の複数枚が前提。`AlpaMayo/GCP` 経由（要承認）。
+
+## 計算資源の段階（目安）
+
+| 段階 | 構成 | この TODO で回せる範囲 |
+|---|---|---|
+| 0（現状） | RTX 3080 Ti 12GB ×1 | P0、F2〜F8 の L0 部分、学習済み ckpt の閉ループ評価（12GB で描画＋推論が収まるかは P0-3 で確認）、計画ヘッドだけの縮小 F1 |
+| 1 | 24〜48GB ×2〜4 | 描画と方策を別 GPU に分けた F1（ヘッドのみ）、success@k（k≤16）×3 シード |
+| 2 | A100 80GB ×8（README 記載） | UniAD 全体の RL、navtrain 規模、F6 の全評価器（GCP スポット、`cloudbuild.yaml` / `submit_job.sh`） |
+
+計算量 = 場面数 × k × シード × チェックポイント数 × `sec_per_episode`（P0-3）。
+
+## 最初のマイルストーン（段階 0 で完結）
+
+1. P0-1〜P0-2 と F2/F3/F5/F8 の純関数部分を実装し、`make check` を通す（L0）。
+2. 承認後、P0-3 で `sec_per_episode` を実測。
+3. 100 場面 × k=8 で、entropy=0 のまま F1 を 3〜5 イテレーション回し、エントロピー崩壊と success@k の変化を見る。
+   現象が見えたら段階 1・2 に進む。
+
+
+
+### AlpaSim（NVlabs/alpasim、コード Apache-2.0）との連携
+AlpaSim は実走行ログのニューラル再構成（NuRec）で閉ループ評価するシミュレータで、方策が軌道を出し controller（動的自転車モデル + MPC）が追従する構成が
+AD_env の Plan B と同じ。**既定のシーンデータ（PhysicalAI-AV / NuRec）は NVIDIA Autonomous Vehicle Dataset License で、結果の公開や
+非 NVIDIA モデルの評価に制限がある可能性がある（docs/licenses.md）。D5〜D7 は原文確認（D10b）が済むまで、ローカルの試行に留め結果を公開しない。**
+- [ ] D5 AD_env の制御器を AlpaSim の controller にする
+  - acados / LQR を AlpaSim の controller の gRPC インタフェースで実装し、AlpaSim 標準の線形 MPC / SQP-MPC と同じシーンで比べる。
+    AlpaSim の制御器ベンチマーク（`src/controller/benchmark`）も同じ条件で回す
+  - 先に確認: 12 GB GPU で NuRec の描画と軽い方策（VaVAM / Transfuser か AD_env のプランナ）が載るか（公式に要件の記載なし）。載らなければ D9 の GCP で
+  - 完了条件: 同じシーン集合で制御器ごとの追従誤差・衝突・路外逸脱の比較表（docs/experiment_protocol.md の事前登録つき）
+- [ ] D6 AD_env のプランナを AlpaSim の driver にする（`plugins/transfuser_driver` が手本）
+  - 候補は NAVSIM 系の SparseDriveV2 / Hydra-NeXt。同じプランナを CARLA（Bench2Drive）と AlpaSim で走らせ、閉ループの結論が見た目の差でどれだけ変わるかを測る
+  - 完了条件: 同じプランナ・同じ制御器での CARLA と AlpaSim の指標の並び（runs/ の別 benchmark として）
+- [ ] D7 AlpaSim の評価結果を runs/ に取り込む
+  - AlpaSim の eval（collision, offroad, min_distance_to_obstacle, plan_deviation, minADE, safety）を `metrics.json` の標準名に対応させる変換器
+    （`tools/runs/ingest_alpasim.py`、`ingest_b2d.py` と同じ形）。新しい指標名は `runs/README.md` と `thresholds.json` に足す
+  - 完了条件: fixture で ingest → validate → compare が通るテスト（GPU 不要）、`make check` が通る
+### 閉ループでの小規模な追加学習（GRPO など）による改善の確認
+目的: 大規模な再学習ではなく、閉ループの報酬で少しだけ追加学習して、閉ループの指標が良くなるかを**事前登録した条件で**確かめる。
+AlpaGym（Alpamayo 1.5 10B、GPU 2 枚、GRPO）は規模とライセンス（Alpamayo の重みは非商用、AlpaSim のデータは D10b）の両面で重いので、
+まず AD_env の小さなプランナと CARLA / WorldEngine で回す。
+- [ ] D8a 設計と事前登録（人間の判断が要る）
+  - 方策: VAD-tiny / UniAD-tiny の計画ヘッドだけ（または LoRA）を更新し、知覚側は固定。参照方策との KL で離れすぎを抑える
+  - グループのサンプル: 1 つの状態について G 本の軌道を作る（候補軌道のモード、または計画ヘッドの出力にノイズ）。報酬はそれぞれを AD_env の制御器で
+    短く rollout して計算（前進・衝突・路外逸脱・快適性。`rollout_tracking.py` と同じ運動学モデル）。グループ内の相対値を利得にする（GRPO）
+  - 環境: CARLA（Bench2Drive のルート）または WorldEngine の SimEngine（3DGS）。学習ルートと評価ルートを分ける（experiment_protocol 第 5 節）
+  - 事前登録: 主指標（例: dev10 の driving_score）、合格条件、seed の数、学習ステップの上限、計算予算
+  - 人間の判断: 環境（CARLA / WorldEngine）、更新する範囲、報酬の重み、予算。使う重み・データのライセンス（D10）
+- [ ] D8b ローカルの最小実行（GPU 1 枚）
+  - 数ルート・数十ステップで、損失・報酬・KL が記録され、更新後の重みで閉ループ評価が回るところまで。改善は問わない（配管の確認）
+  - 完了条件: 学習ログと、更新前後の評価 run が runs/ にあり、manifest に学習設定・元の重みの指紋・更新後の重みの指紋が残る。CPU で回る単体テスト（報酬計算、グループ利得）
+- [ ] D8c 本実行（D9 の GCP テンプレートで）
+  - 複数 seed。更新前と同じ評価ルート・同じ seed で比べ、ばらつきを超える改善かを判断（experiment_protocol 第 3 節）
+  - 完了条件: 事前登録の合格 / 不合格 / 差なしの判定と、失敗場面の変化（failures.jsonl の種類別件数）
+- [ ] D8d AlpaSim / AlpaGym での同じ実験（D5〜D7・D10b の後。規模とライセンスが許す場合だけ）
+
+### GCP での重い計算（AlpaMayo/GCP のスクリプトを土台に）
+AlpaMayo/GCP には Cloud Build → Artifact Registry → Vertex AI カスタムジョブ → GCS から結果を回収、の 7 段のスクリプトがある。これを共通化する。
+見つかっている問題（直してからテンプレートにする）:
+- `run_full.sh` の PROJECT_ID の既定値に特定のプロジェクト ID が書かれている（引数がないとそのプロジェクトにジョブが投入される）
+- `setting.yaml.template` が `n1-standard-8` に `NVIDIA_TESLA_A100` を付けている（A100 は a2 系のマシンでしか使えない）。env の値が直書きで、
+  `run_full.sh` が export する `VLA_*` が効かない
+- smoke test の合否をログの "error" という文字列で判断している（終了コードで判断する）
+- Makefile の `gcp-eval` / `gcp-finetune` / `gcp-rl` が存在しない `tools/gcp/submit_job.py` を呼んでいる
+- ルートの `cloudbuild.yaml` が `.` をビルドするが、B6 でルートの Dockerfile は無くなった
+- [ ] D9a テンプレート（`tools/gcp/` に集約）
+  - ジョブ定義のテンプレート（マシン種別と GPU の組み合わせを検証。T4 / L4 / A100 / H100 の表）、Cloud Build、投入・待機・回収スクリプト、
+    予算の上限（タイムアウト、最大ステップ）、ラベル（実験 ID・事前登録 ID）、結果は runs/ 契約で GCS に書いて回収後に `runs/` へ取り込む
+  - 秘密情報（HF_TOKEN、WANDB_API_KEY）は Secret Manager から渡し、setting.yaml・ログ・manifest に出さない
+  - `--dry-run` で gcloud を呼ばずにジョブ定義だけ生成できるようにし、その生成物を CI（CPU）でテスト
+  - 完了条件: dry-run のテストが `make check` で通る。Makefile の `gcp-*` がテンプレートを呼ぶ
+- [ ] D9b GCP の smoke test（人間の確認後に実行。課金とイメージの push を伴う）
+  - 最小構成（CPU か T4 / L4 1 枚、AlpaMayo の mock か `--scale tiny`）で、ビルド → push → ジョブ → 結果回収 → runs/ 取り込みを 1 回通す
+  - 完了条件: ジョブ ID・所要時間・費用の概算・runs/ のパスを記録。失敗時に止まる（終了コードで）ことも確認
+- [ ] D9c 重い計算のテンプレート: AlpaMayo の評価（A100）、D8c の閉ループ追加学習、D5〜D7 の AlpaSim（複数 GPU）
+  - データを GCS に置く前に D10 の表で条件を確認する（非商用データは非公開バケットのみ。NVIDIA の AV データは原文確認まで置かない）
+
+### ライセンス
+- [~] D10 ライセンス台帳
+  - [x] D10a `docs/licenses.md` — 2026-12-03: コード・重み・データ・生成物の表と守ること。確認できた範囲だけ記入（二次情報のものは「要原文確認」）
+  - [ ] D10b 人間が原文を確認して表を埋める。特に PhysicalAI-AV / NuRec（結果の公開・評価対象の範囲）、Cosmos の NVIDIA Open Model License、
+    Alpamayo の OpenMDW-1.1、上流 submodule と重みの配布元、CARLA のアセット
+  - [ ] D10c 新しい外部の対象（モデル・データ・生成物）を使う変更では、docs/licenses.md に行があることを確認する（D4b の確認に含める）
